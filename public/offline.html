@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#6D28D9" />
+    <title>Offline — EduQuiz | EduSmart Systems</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: linear-gradient(135deg, #F3E8FF 0%, #FAF5FF 36%, #FEF9C3 76%, #FDE68A 100%);
+        color: #171226;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: linear-gradient(135deg, #1B1035 0%, #261447 45%, #2D2218 82%, #3A2B14 100%);
+          color: #F5F3FA;
+        }
+        .card {
+          background: #19142B !important;
+          border-color: #342B54 !important;
+          border-bottom-color: #0A0714 !important;
+        }
+        .muted {
+          color: #B4ABC9 !important;
+        }
+        .notice {
+          background: #22193D !important;
+          border-color: #493482 !important;
+          color: #DDD6FE !important;
+        }
+      }
+      .card {
+        width: 100%;
+        max-width: 480px;
+        background: #FCFAFF;
+        border: 1px solid #DDD4F2;
+        border-bottom: 4px solid #A78BFA;
+        border-radius: 28px;
+        padding: 32px 28px;
+        text-align: center;
+        box-shadow: 0 18px 36px -18px rgba(76, 29, 149, 0.28);
+      }
+      .logo {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 18px;
+        display: block;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+      .muted {
+        margin: 12px 0 0;
+        font-size: 0.95rem;
+        line-height: 1.55;
+        color: #52496B;
+      }
+      .notice {
+        margin-top: 20px;
+        padding: 14px 16px;
+        border-radius: 18px;
+        background: #F3EEFF;
+        border: 1px solid #CFC0FA;
+        color: #3B0764;
+        font-size: 0.85rem;
+        text-align: left;
+        line-height: 1.5;
+      }
+      .notice strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .actions {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: center;
+      }
+      button,
+      a.btn {
+        min-height: 44px;
+        padding: 10px 22px;
+        border-radius: 16px;
+        font-size: 0.9rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 0.15s ease;
+      }
+      .btn-primary {
+        background: #EAE0FF;
+        color: #2E1065;
+        border: 1px solid #C4B5FD;
+        border-bottom: 4px solid #8B5CF6;
+      }
+      .btn-secondary {
+        background: #DCFCE7;
+        color: #064E3B;
+        border: 1px solid #86EFAC;
+        border-bottom: 4px solid #10B981;
+      }
+      button:active,
+      a.btn:active {
+        transform: translateY(2px);
+      }
+      .brand-foot {
+        margin-top: 20px;
+        font-size: 0.75rem;
+        opacity: 0.75;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="/icon.svg" alt="EduQuiz Logo" class="logo" />
+      <h1>You are currently offline</h1>
+      <p class="muted">
+        EduQuiz needs an active internet connection to load live multiplayer quizzes, sign in, submit assignments, or save new database changes.
+      </p>
+      <div class="notice">
+        <strong>What works offline vs. online</strong>
+        Previously cached app screens and icons remain available. Live classroom sessions, account authentication, assignment grading, and Firestore sync will resume automatically once your connection returns.
+      </div>
+      <div class="actions">
+        <button type="button" class="btn-primary" onclick="window.location.reload()">
+          Retry Connection
+        </button>
+        <a href="/" class="btn btn-secondary">Open EduQuiz Home</a>
+      </div>
+      <p class="brand-foot">EduQuiz by EduSmart Systems · eduquizz.edusmart.co.ke</p>
+    </main>
+  </body>
+</html>

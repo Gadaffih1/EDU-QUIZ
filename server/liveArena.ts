@@ -431,7 +431,16 @@ export function listActiveSessionsForAdmin() {
  * Attaches the real WebSocket server to the HTTP server on port 3000 at path `/ws/live`.
  */
 export function attachLiveArenaWebSocket(httpServer: HttpServer): WebSocketServer {
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws/live' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on('upgrade', (request, socket, head) => {
+    const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+    if (pathname === '/ws/live') {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    }
+  });
 
   // Clean up expired / idle sessions every 60 seconds
   setInterval(() => {

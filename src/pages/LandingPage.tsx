@@ -3,7 +3,8 @@ import { ArrowRight, CheckCircle2, Moon, Play, Sun } from 'lucide-react';
 import type { PromoMediaItem, UserProfile } from '../types/eduquizz.ts';
 import { EDUQUIZZ_IMAGES } from '../data/sampleData.ts';
 import { Button, Card, EduQuizzMark, SafeImage } from '../components/ui/DesignSystem.tsx';
-import { EduSmartPromoSection } from '../components/EduSmartPromoSection.tsx';
+import { EduSmartPromoSection, PromoSlideCarousel } from '../components/EduSmartPromoSection.tsx';
+import { PWAInstallButton } from '../components/PWAExperience.tsx';
 
 export function LandingPage({
   userProfile,
@@ -106,6 +107,7 @@ export function LandingPage({
                   {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                   <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
                 </Button>
+                <PWAInstallButton />
               </div>
 
               {/* Instant PIN-Based Live Quiz Join Bar */}
@@ -133,23 +135,9 @@ export function LandingPage({
               </p>
             </div>
 
-            {/* Dominant Hero Visual */}
+            {/* Dominant Hero Visual — Sliding Image Carousel */}
             <div className="lg:col-span-6">
-              <div className="relative h-full min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden border border-[#CFC0FA] dark:border-[#342B54] border-b-[4px] border-b-[#A78BFA] dark:border-b-[#0A0714] shadow-[0_14px_28px_-14px_rgba(76,29,149,0.28)]">
-                <SafeImage
-                  src={EDUQUIZZ_IMAGES.heroClassroom}
-                  alt="Kenyan secondary learners participating in an EduQuiz live session on tablets"
-                  fallbackTitle="EduQuiz Classroom Experience"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/75 via-transparent to-transparent" />
-                <div className="absolute bottom-5 left-5 right-5 text-white">
-                  <p className="text-xs text-[#F5D0FE]">Live Multiplayer · Individual & Team Modes</p>
-                  <p className="mt-1 text-base sm:text-lg font-bold font-display">
-                    Built for Android phones, tablets, and classroom projectors
-                  </p>
-                </div>
-              </div>
+              <PromoSlideCarousel promoItems={promoMedia} className="h-full" />
             </div>
           </div>
 
@@ -403,7 +391,7 @@ export function LandingPage({
         </section>
 
         {/* EduSmart Systems Promotional Section */}
-        <EduSmartPromoSection promoItems={promoMedia} />
+        <EduSmartPromoSection promoItems={promoMedia} showClassroomInPrimarySlot />
       </main>
 
       {/* Quiet Footer */}

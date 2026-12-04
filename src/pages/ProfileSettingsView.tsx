@@ -6,6 +6,7 @@ import { updateUserPreferences } from '../lib/firestoreService.ts';
 import type { AttemptRecord, BadgeRecord, UserProfile } from '../types/eduquizz.ts';
 import { KENYAN_CBC_GRADES } from '../data/sampleData.ts';
 import { Button, Card, NoticeBanner, ProgressBar } from '../components/ui/DesignSystem.tsx';
+import { PWAInstallButton } from '../components/PWAExperience.tsx';
 
 const AVATAR_SWATCHES = ['#6D28D9', '#9333EA', '#DB2777', '#059669', '#2563EB', '#D97706'];
 
@@ -400,6 +401,9 @@ export function ProfileSettingsView({
           </Card>
         </div>
       </div>
+
+      {/* Progressive Web App Installation & App Status */}
+      <PWAInstallButton showStatusCard />
     </div>
   );
 }

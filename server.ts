@@ -269,24 +269,40 @@ async function startServer() {
     });
   }
 
+  const httpServer = http.createServer(app);
+  attachLiveArenaWebSocket(httpServer);
+
   // Mount Vite Dev Middleware OR Production Static Assets
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: {
+          server: httpServer,
+        },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
-
-  const httpServer = http.createServer(app);
-  attachLiveArenaWebSocket(httpServer);
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[EduQuiz Server] Listening on http://0.0.0.0:${PORT} (mode: ${IS_PROD ? 'production' : 'development'})`);

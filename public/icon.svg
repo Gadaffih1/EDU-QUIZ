@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="eqBrandGrad" x1="28" y1="28" x2="484" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6D28D9" />
+      <stop offset="55%" stop-color="#9333EA" />
+      <stop offset="100%" stop-color="#DB2777" />
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="456" height="456" rx="128" fill="url(#eqBrandGrad)" />
+  <path
+    d="M156 178H334M156 256H292M156 334H264"
+    stroke="#FFFFFF"
+    stroke-width="40"
+    stroke-linecap="round"
+  />
+  <path
+    d="M334 292L370 328L406 256"
+    stroke="#FEF08A"
+    stroke-width="37"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

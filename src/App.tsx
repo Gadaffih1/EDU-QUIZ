@@ -65,6 +65,11 @@ import { AssignmentsView } from './pages/AssignmentsView.tsx';
 import { ReportsView } from './pages/ReportsView.tsx';
 import { AdminConsoleView } from './pages/AdminConsoleView.tsx';
 import { ProfileSettingsView } from './pages/ProfileSettingsView.tsx';
+import {
+  PWAInstallButton,
+  PWAInstallInvitation,
+  PWASystemBanners,
+} from './components/PWAExperience.tsx';
 
 function getInitialPinFromUrl(): string {
   if (typeof window === 'undefined') return '';
@@ -72,7 +77,11 @@ function getInitialPinFromUrl(): string {
   return (params.get('pin') || '').replace(/\D/g, '').slice(0, 6);
 }
 
-function EduQuizzAppShell() {
+function EduQuizzAppShell({
+  onShellStateChange,
+}: {
+  onShellStateChange: (state: { isLiveArena: boolean; suppressInstallInvite: boolean }) => void;
+}) {
   const [authReady, setAuthReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [pendingOnboardingUser, setPendingOnboardingUser] = useState<{
@@ -118,6 +127,13 @@ function EduQuizzAppShell() {
   useEffect(() => {
     setSoundMuted(!soundEnabled);
   }, [soundEnabled]);
+
+  useEffect(() => {
+    onShellStateChange({
+      isLiveArena: view === 'arena',
+      suppressInstallInvite: !authReady || view === 'arena' || view === 'auth',
+    });
+  }, [authReady, view, onShellStateChange]);
 
   // Load public promotional campaigns on startup
   useEffect(() => {
@@ -457,6 +473,7 @@ function EduQuizzAppShell() {
         </nav>
 
         <div className="pt-4 border-t border-[#EFEAF8] dark:border-[#241D3A] space-y-3">
+          <PWAInstallButton compact className="w-full" />
           <div className="flex items-center justify-between gap-2 px-1">
             <button
               type="button"
@@ -558,19 +575,22 @@ function EduQuizzAppShell() {
             })}
           </nav>
 
-          <div className="mt-6 pt-4 border-t border-[#EFEAF8] dark:border-[#241D3A] flex items-center justify-between">
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              className="min-h-[44px] px-4 rounded-xl bg-[#F3EFFB] dark:bg-[#241D3A] text-sm font-medium inline-flex items-center gap-2"
-            >
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              {soundEnabled ? 'Sound On' : 'Muted'}
-            </button>
-            <Button variant="outline" size="sm" onClick={() => void handleSignOut()}>
-              <LogOut className="w-4 h-4" />
-              Sign Out
-            </Button>
+          <div className="mt-6 pt-4 border-t border-[#EFEAF8] dark:border-[#241D3A] space-y-3">
+            <PWAInstallButton compact className="w-full" />
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                className="min-h-[44px] px-4 rounded-xl bg-[#F3EFFB] dark:bg-[#241D3A] text-sm font-medium inline-flex items-center gap-2"
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                {soundEnabled ? 'Sound On' : 'Muted'}
+              </button>
+              <Button variant="outline" size="sm" onClick={() => void handleSignOut()}>
+                <LogOut className="w-4 h-4" />
+                Sign Out
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -713,9 +733,28 @@ function EduQuizzAppShell() {
 }
 
 export default function App() {
+  const [shellState, setShellState] = useState({
+    isLiveArena: false,
+    suppressInstallInvite: true,
+  });
+
+  const handleShellStateChange = useCallback(
+    (next: { isLiveArena: boolean; suppressInstallInvite: boolean }) => {
+      setShellState((prev) =>
+        prev.isLiveArena === next.isLiveArena &&
+        prev.suppressInstallInvite === next.suppressInstallInvite
+          ? prev
+          : next
+      );
+    },
+    []
+  );
+
   return (
     <ErrorBoundary>
-      <EduQuizzAppShell />
+      <EduQuizzAppShell onShellStateChange={handleShellStateChange} />
+      <PWAInstallInvitation suppress={shellState.suppressInstallInvite} />
+      <PWASystemBanners isLiveArenaActive={shellState.isLiveArena} />
     </ErrorBoundary>
   );
 }

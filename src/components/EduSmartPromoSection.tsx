@@ -34,23 +34,114 @@ const VIDEO_CHAPTERS = [
   },
 ];
 
+export function PromoSlideCarousel({
+  promoItems,
+  className = '',
+}: {
+  promoItems?: PromoMediaItem[];
+  className?: string;
+}) {
+  const source = promoItems && promoItems.length > 0 ? promoItems : DEFAULT_PROMO_MEDIA;
+  const activeItems = source.filter((item) => item.active);
+  const slides = activeItems.filter((i) => i.type === 'slide');
+  const safeSlides = slides.length > 0 ? slides : DEFAULT_PROMO_MEDIA.filter((i) => i.type === 'slide');
+
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+
+  const currentSlide = safeSlides[slideIdx % safeSlides.length];
+
+  useEffect(() => {
+    if (carouselPaused || safeSlides.length <= 1) return;
+    const id = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % safeSlides.length);
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [carouselPaused, safeSlides.length]);
+
+  return (
+    <Card padding="p-0" className={`overflow-hidden flex flex-col ${className}`}>
+      <div className="relative flex-1 aspect-[16/9] min-h-[240px] sm:min-h-[300px] w-full overflow-hidden bg-[#161224]">
+        <SafeImage
+          src={currentSlide.mediaUrl}
+          alt={currentSlide.title}
+          fallbackTitle={currentSlide.title}
+          className="w-full h-full object-cover transition-transform duration-500"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/85 via-[#0D0B14]/35 to-transparent" />
+        <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white">
+          <p className="text-xs text-[#F5D0FE]">{currentSlide.subtitle || 'EduSmart Systems'}</p>
+          <h3 className="mt-1 text-lg sm:text-xl font-bold font-display leading-snug">
+            {currentSlide.title}
+          </h3>
+          <p className="mt-1.5 text-xs sm:text-sm text-white/85 line-clamp-2 max-w-xl">
+            {currentSlide.description}
+          </p>
+        </div>
+      </div>
+
+      <div className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161224]">
+        <div className="flex items-center gap-2">
+          {safeSlides.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-label={`View slide ${idx + 1}: ${s.title}`}
+              onClick={() => setSlideIdx(idx)}
+              className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                idx === slideIdx % safeSlides.length
+                  ? 'w-7 bg-[#6D28D9] dark:bg-[#A855F7]'
+                  : 'w-2.5 bg-[#D8CFE8] dark:bg-[#3A3059] hover:bg-[#A78BFA]'
+              }`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCarouselPaused((p) => !p)}
+            aria-label={carouselPaused ? 'Play carousel' : 'Pause carousel'}
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[3px] border-b-[#F59E0B] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
+          >
+            {carouselPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSlideIdx((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
+            aria-label="Previous slide"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[3px] border-b-[#0EA5E9] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSlideIdx((prev) => (prev + 1) % safeSlides.length)}
+            aria-label="Next slide"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[3px] border-b-[#10B981] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function EduSmartPromoSection({
   promoItems,
   compact = false,
+  showClassroomInPrimarySlot = false,
 }: {
   promoItems?: PromoMediaItem[];
   compact?: boolean;
+  showClassroomInPrimarySlot?: boolean;
 }) {
   const source = promoItems && promoItems.length > 0 ? promoItems : DEFAULT_PROMO_MEDIA;
   const activeItems = source.filter((item) => item.active);
 
-  const slides = activeItems.filter((i) => i.type === 'slide');
   const videoItem = activeItems.find((i) => i.type === 'video') || DEFAULT_PROMO_MEDIA.find((i) => i.type === 'video')!;
   const products = activeItems.filter((i) => i.type === 'product');
   const banners = activeItems.filter((i) => i.type === 'banner');
-
-  const [slideIdx, setSlideIdx] = useState(0);
-  const [carouselPaused, setCarouselPaused] = useState(false);
 
   // Interactive showcase video state
   const [videoPlaying, setVideoPlaying] = useState(false);
@@ -65,18 +156,6 @@ export function EduSmartPromoSection({
   const [enquirySchool, setEnquirySchool] = useState('');
   const [enquiryMessage, setEnquiryMessage] = useState('');
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
-
-  const safeSlides = slides.length > 0 ? slides : DEFAULT_PROMO_MEDIA.filter((i) => i.type === 'slide');
-  const currentSlide = safeSlides[slideIdx % safeSlides.length];
-
-  // Auto-advance carousel gently
-  useEffect(() => {
-    if (carouselPaused || safeSlides.length <= 1) return;
-    const id = window.setInterval(() => {
-      setSlideIdx((prev) => (prev + 1) % safeSlides.length);
-    }, 6000);
-    return () => window.clearInterval(id);
-  }, [carouselPaused, safeSlides.length]);
 
   // Interactive built-in video showcase timer when no external MP4 URL is attached
   useEffect(() => {
@@ -176,73 +255,27 @@ export function EduSmartPromoSection({
           </div>
         )}
 
-        {/* Primary Split: Sliding Image Carousel + Promotional Video Player */}
+        {/* Primary Split: Classroom Showcase / Sliding Image Carousel + Promotional Video Player */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Sliding Image Carousel */}
-          <Card padding="p-0" className="lg:col-span-7 overflow-hidden flex flex-col">
-            <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#161224]">
+          {showClassroomInPrimarySlot ? (
+            <div className="lg:col-span-7 relative h-full min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden border border-[#CFC0FA] dark:border-[#342B54] border-b-[4px] border-b-[#A78BFA] dark:border-b-[#0A0714] shadow-[0_14px_28px_-14px_rgba(76,29,149,0.28)]">
               <SafeImage
-                src={currentSlide.mediaUrl}
-                alt={currentSlide.title}
-                fallbackTitle={currentSlide.title}
-                className="w-full h-full object-cover transition-transform duration-500"
+                src={EDUQUIZZ_IMAGES.heroClassroom}
+                alt="Kenyan learners participating in an EduQuiz live session on tablets"
+                fallbackTitle="EduQuiz Classroom Experience"
+                className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/85 via-[#0D0B14]/35 to-transparent" />
-              <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white">
-                <p className="text-xs text-[#F5D0FE]">{currentSlide.subtitle || 'EduSmart Systems'}</p>
-                <h3 className="mt-1 text-lg sm:text-xl font-bold font-display leading-snug">
-                  {currentSlide.title}
-                </h3>
-                <p className="mt-1.5 text-xs sm:text-sm text-white/85 line-clamp-2 max-w-xl">
-                  {currentSlide.description}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/75 via-transparent to-transparent" />
+              <div className="absolute bottom-5 left-5 right-5 text-white">
+                <p className="text-xs text-[#F5D0FE]">Live Multiplayer · Individual & Team Modes</p>
+                <p className="mt-1 text-base sm:text-lg font-bold font-display">
+                  Built for Android phones, tablets, and classroom projectors
                 </p>
               </div>
             </div>
-
-            <div className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161224]">
-              <div className="flex items-center gap-2">
-                {safeSlides.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    aria-label={`View slide ${idx + 1}: ${s.title}`}
-                    onClick={() => setSlideIdx(idx)}
-                    className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                      idx === slideIdx % safeSlides.length
-                        ? 'w-7 bg-[#6D28D9] dark:bg-[#A855F7]'
-                        : 'w-2.5 bg-[#D8CFE8] dark:bg-[#3A3059] hover:bg-[#A78BFA]'
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCarouselPaused((p) => !p)}
-                  aria-label={carouselPaused ? 'Play carousel' : 'Pause carousel'}
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[3px] border-b-[#F59E0B] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-                >
-                  {carouselPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideIdx((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
-                  aria-label="Previous slide"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[3px] border-b-[#0EA5E9] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideIdx((prev) => (prev + 1) % safeSlides.length)}
-                  aria-label="Next slide"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[3px] border-b-[#10B981] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </Card>
+          ) : (
+            <PromoSlideCarousel promoItems={promoItems} className="lg:col-span-7" />
+          )}
 
           {/* Promotional Video Showcase Player */}
           <Card padding="p-0" className="lg:col-span-5 overflow-hidden flex flex-col">
