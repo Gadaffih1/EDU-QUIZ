@@ -33,7 +33,10 @@ service cloud.firestore {
     }
 
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'gadmoz@gmail.com';
+      return isVerified() && (
+        request.auth.token.email == 'sadc@gadsasystems.co.ke'
+        || request.auth.token.email == 'gadmoz@gmail.com'
+      );
     }
 
     function isAdmin() {

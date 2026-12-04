@@ -180,7 +180,7 @@ export function AdminConsoleView({
       <Card>
         <EmptyState
           title="Administrator Access Required"
-          description="Only authorized EduQuizz Platform Administrators and Content Reviewers may access system moderation and configuration controls."
+          description="Only authorized EduQuiz Platform Administrators and Content Reviewers may access system moderation and configuration controls."
         />
       </Card>
     );

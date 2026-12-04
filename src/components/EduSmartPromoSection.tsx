@@ -127,7 +127,7 @@ export function EduSmartPromoSection({
               Built by EduSmart Systems for connected Kenyan schools
             </h2>
             <p className="mt-3 text-sm sm:text-base text-[#52496B] dark:text-[#B4ABC9]">
-              Discover the complete digital learning ecosystem powering EduQuizz across primary, junior secondary, and senior secondary classrooms.
+              Discover the complete digital learning ecosystem powering EduQuiz across primary, junior school, and senior school classrooms.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

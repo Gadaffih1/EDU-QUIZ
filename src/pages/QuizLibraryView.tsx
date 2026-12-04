@@ -140,7 +140,7 @@ export function QuizLibraryView({
             onChange={setLibraryTab}
             options={[
               { value: 'private', label: `Private Library (${privateQuizzes.length})` },
-              { value: 'shared', label: `Shared EduQuizz Library (${combinedShared.length})` },
+              { value: 'shared', label: `Shared EduQuiz Library (${combinedShared.length})` },
             ]}
           />
 
@@ -188,7 +188,7 @@ export function QuizLibraryView({
           title={libraryTab === 'private' ? 'No quizzes in your private library' : 'No matching shared quizzes'}
           description={
             libraryTab === 'private'
-              ? 'Create a manual CBC quiz, generate an editable AI draft, or duplicate any template from the Shared EduQuizz Library.'
+              ? 'Create a manual CBC quiz, generate an editable AI draft, or duplicate any template from the Shared EduQuiz Library.'
               : 'Try broadening your grade band or subject filter.'
           }
           action={

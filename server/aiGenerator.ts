@@ -139,7 +139,7 @@ export async function generateCbcQuestions(
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a Kenyan CBC curriculum assessment specialist assisting teachers on EduQuizz by EduSmart Systems. Produce accurate, pedagogically sound, culturally grounded draft questions for teacher review. Never fabricate official KICD reference codes.',
+        'You are a Kenyan CBC curriculum assessment specialist assisting teachers on EduQuiz by EduSmart Systems. Produce accurate, pedagogically sound, culturally grounded draft questions for teacher review. Never fabricate official KICD reference codes.',
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.ARRAY,

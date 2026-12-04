@@ -296,7 +296,7 @@ export function LiveArenaView({
           quizTitle: quiz.title,
           grade: quiz.grade,
           learningArea: quiz.learningArea,
-          hostName: user?.displayName || 'EduQuizz Teacher',
+          hostName: user?.displayName || 'EduQuiz Teacher',
           mode: liveMode,
           requireApproval,
           speedBonusEnabled: speedBonus,
@@ -396,7 +396,7 @@ export function LiveArenaView({
       {/* Arena Header with Sound & Connection Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold font-display">EduQuizz Live Multiplayer Arena</h1>
+          <h1 className="text-2xl font-bold font-display">EduQuiz Live Multiplayer Arena</h1>
           <p className="text-sm text-[#5C5375] dark:text-[#A99FC4]">
             Real-time WebSocket quiz engine · Server-authoritative timers & scores · Up to 50 live participants
           </p>

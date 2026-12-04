@@ -16,6 +16,23 @@
 
   body {
     overflow-x: clip;
+    background: linear-gradient(135deg, #F3E8FF 0%, #FAF5FF 36%, #FEF9C3 76%, #FDE68A 100%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background: linear-gradient(135deg, #1B1035 0%, #261447 45%, #2D2218 82%, #3A2B14 100%);
+    background-attachment: fixed;
+  }
+
+  .eduquiz-canvas-bg {
+    background: linear-gradient(135deg, #F3E8FF 0%, #FAF5FF 36%, #FEF9C3 76%, #FDE68A 100%);
+    background-attachment: fixed;
+  }
+
+  .dark .eduquiz-canvas-bg {
+    background: linear-gradient(135deg, #1B1035 0%, #261447 45%, #2D2218 82%, #3A2B14 100%);
+    background-attachment: fixed;
   }
 
   h1, h2, h3, h4, .font-display {

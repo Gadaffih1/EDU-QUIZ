@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -71,6 +72,8 @@ export function AuthPage({
         if (fullName.trim()) {
           await updateProfile(cred.user, { displayName: fullName.trim() });
         }
+        await sendEmailVerification(cred.user).catch(() => {});
+        setNotice('Account created. Check your inbox to verify your email address.');
       } else {
         await sendPasswordResetEmail(auth, email.trim());
         setNotice('Password reset instructions have been sent to your email address.');
@@ -95,7 +98,7 @@ export function AuthPage({
     setBusy(true);
     try {
       await onCompleteOnboarding({
-        displayName: fullName.trim() || pendingOnboardingUser?.displayName || 'EduQuizz Member',
+        displayName: fullName.trim() || pendingOnboardingUser?.displayName || 'EduQuiz Member',
         role,
         school: school.trim(),
         county: county.trim() || 'Nairobi',
@@ -109,15 +112,15 @@ export function AuthPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-[#F5F3FA] py-8 px-4 sm:px-6 flex flex-col justify-center">
+    <div className="min-h-screen eduquiz-canvas-bg text-[#171226] dark:text-[#F5F3FA] py-8 px-4 sm:px-6 flex flex-col justify-center">
       <div className="max-w-xl w-full mx-auto">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#52496B] dark:text-[#BDB4D6] hover:text-[#6D28D9] mb-6 cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-2xl bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[3px] border-b-[#F59E0B] text-sm font-semibold mb-6 transition-all duration-150 hover:-translate-y-0.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to EduQuizz Home
+          Back to EduQuiz Home
         </button>
 
         <Card>
@@ -125,7 +128,7 @@ export function AuthPage({
             <EduQuizzMark size={34} />
             <div>
               <h1 className="text-xl font-bold font-display">
-                {pendingOnboardingUser ? 'Complete Your EduQuizz Profile' : 'Sign in to EduQuizz'}
+                {pendingOnboardingUser ? 'Complete Your EduQuiz Profile' : 'Sign in to EduQuiz'}
               </h1>
               <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
                 EduSmart Systems · Free Teacher & Student Accounts
@@ -142,10 +145,10 @@ export function AuthPage({
                 Signed in as <strong className="text-[#171226] dark:text-white">{pendingOnboardingUser.email}</strong>. Choose your role and school details to set up your persistent workspace.
               </p>
 
-              {pendingOnboardingUser.email.toLowerCase() === 'gadmoz@gmail.com' ? (
+              {['sadc@gadsasystems.co.ke', 'gadmoz@gmail.com'].includes(pendingOnboardingUser.email.toLowerCase()) ? (
                 <NoticeBanner
                   tone="info"
-                  message="Your email is recognised as the bootstrapped Platform Administrator. Full admin, teacher, and reviewer tools will be enabled."
+                  message="Your email is recognised as the Super Administrator. Full admin, teacher, and reviewer tools will be enabled."
                 />
               ) : (
                 <div>

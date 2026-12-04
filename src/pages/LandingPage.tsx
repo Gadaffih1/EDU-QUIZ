@@ -31,9 +31,9 @@ export function LandingPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-[#F5F3FA]">
+    <div className="min-h-screen eduquiz-canvas-bg text-[#171226] dark:text-[#F5F3FA]">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-[#FAF9FC]/90 dark:bg-[#0D0B14]/90 backdrop-blur-md border-b border-[#E9E4F2] dark:border-[#241D3A]">
+      <header className="sticky top-0 z-30 bg-[#F7EEFF]/85 dark:bg-[#1B1035]/85 backdrop-blur-md border-b border-[#DDD4F2] dark:border-[#342B54]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
@@ -41,7 +41,7 @@ export function LandingPage({
             className="inline-flex items-center gap-2.5 text-xl font-bold font-display tracking-tight text-[#171226] dark:text-white whitespace-nowrap shrink-0"
           >
             <EduQuizzMark size={30} />
-            <span>EduQuizz</span>
+            <span>EduQuiz</span>
           </a>
 
           {/* Zone 2: 4 Concise Single-Line Nav Links */}
@@ -93,7 +93,7 @@ export function LandingPage({
               {/* Primary Hero Actions */}
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Button size="lg" tint="lavender" onClick={userProfile ? onEnterWorkspace : onOpenAuth}>
-                  {userProfile ? 'Enter EduQuizz Workspace' : 'Start Free Account'}
+                  {userProfile ? 'Enter EduQuiz Workspace' : 'Start Free Account'}
                   <ArrowRight className="w-4 h-4" />
                 </Button>
                 <Button
@@ -138,8 +138,8 @@ export function LandingPage({
               <div className="relative h-full min-h-[280px] sm:min-h-[380px] rounded-3xl overflow-hidden border border-[#CFC0FA] dark:border-[#342B54] border-b-[4px] border-b-[#A78BFA] dark:border-b-[#0A0714] shadow-[0_14px_28px_-14px_rgba(76,29,149,0.28)]">
                 <SafeImage
                   src={EDUQUIZZ_IMAGES.heroClassroom}
-                  alt="Kenyan secondary learners participating in an EduQuizz live session on tablets"
-                  fallbackTitle="EduQuizz Classroom Experience"
+                  alt="Kenyan secondary learners participating in an EduQuiz live session on tablets"
+                  fallbackTitle="EduQuiz Classroom Experience"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/75 via-transparent to-transparent" />
@@ -325,7 +325,7 @@ export function LandingPage({
                 },
                 {
                   band: 'Grades 7–9',
-                  stage: 'Junior Secondary',
+                  stage: 'Junior School',
                   areas: 'Integrated Science · Mathematics · Pre-Technical Studies · Kiswahili · Social Studies',
                   cardStyle:
                     'bg-[#E8FBF3] hover:bg-[#D7F7E9] dark:bg-[#0F2D25] dark:hover:bg-[#143D32] border-[#9FE8CA] dark:border-[#1E6352] border-b-[#10B981] dark:border-b-[#071A15] shadow-[0_10px_24px_-12px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]',
@@ -335,7 +335,7 @@ export function LandingPage({
                 },
                 {
                   band: 'Grades 10–12',
-                  stage: 'Senior Secondary',
+                  stage: 'Senior School',
                   areas: 'STEM Pathways (Biology, Chemistry, Physics, Computer Studies) · Languages · Humanities',
                   cardStyle:
                     'bg-[#FFF3E6] hover:bg-[#FFE8CE] dark:bg-[#332013] dark:hover:bg-[#422A19] border-[#FBD2A5] dark:border-[#784821] border-b-[#F59E0B] dark:border-b-[#1C1008] shadow-[0_10px_24px_-12px_rgba(245,158,11,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]',
@@ -374,7 +374,7 @@ export function LandingPage({
               <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
                 <div className="lg:col-span-6 p-6 sm:p-10 flex flex-col justify-center">
                   <p className="text-xs font-semibold text-[#5B21B6] dark:text-[#DDD6FE]">
-                    EduQuizz Live Arena
+                    EduQuiz Live Arena
                   </p>
                   <h2 className="mt-2 text-2xl sm:text-3xl font-bold font-display tracking-tight text-[#2E1065] dark:text-white [text-wrap:balance]">
                     Bring every learner into the room — zero app downloads needed
@@ -392,8 +392,8 @@ export function LandingPage({
                 <div className="lg:col-span-6 min-h-[260px]">
                   <SafeImage
                     src={EDUQUIZZ_IMAGES.liveArena}
-                    alt="School assembly hall participating in an EduQuizz live competition"
-                    fallbackTitle="EduQuizz Live Arena"
+                    alt="School assembly hall participating in an EduQuiz live competition"
+                    fallbackTitle="EduQuiz Live Arena"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -407,11 +407,11 @@ export function LandingPage({
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-[#E9E4F2] dark:border-[#241D3A] py-10 bg-white dark:bg-[#120E1D]">
+      <footer className="border-t border-[#DDD4F2] dark:border-[#342B54] py-10 bg-white/80 dark:bg-[#19122E]/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <EduQuizzMark size={24} />
-            <span className="font-display font-bold text-base">EduQuizz</span>
+            <span className="font-display font-bold text-base">EduQuiz</span>
             <span className="text-xs text-[#6B6285] dark:text-[#988EB5]">
               · A product of EduSmart Systems · eduquizz.edusmart.co.ke
             </span>

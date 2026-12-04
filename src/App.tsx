@@ -208,12 +208,13 @@ function EduQuizzAppShell() {
           setView((prev) => (prev === 'auth' || prev === 'landing' ? (initialPin ? 'arena' : 'dashboard') : prev));
           await loadWorkspaceData(existing);
         } else {
-          // Check if bootstrap admin or pending onboarding
+          // Check if bootstrap super admin or pending onboarding
           const email = fbUser.email || '';
-          if (email.toLowerCase() === 'gadmoz@gmail.com') {
+          const lowerEmail = email.toLowerCase();
+          if (lowerEmail === 'sadc@gadsasystems.co.ke' || lowerEmail === 'gadmoz@gmail.com') {
             const adminProfile = await createUserProfile({
               uid: fbUser.uid,
-              displayName: fbUser.displayName || 'EduQuizz Administrator',
+              displayName: fbUser.displayName || 'EduQuiz Super Administrator',
               email,
               role: 'admin',
               school: 'EduSmart Systems',
@@ -228,13 +229,13 @@ function EduQuizzAppShell() {
             setPendingOnboardingUser({
               uid: fbUser.uid,
               email,
-              displayName: fbUser.displayName || email.split('@')[0] || 'EduQuizz User',
+              displayName: fbUser.displayName || email.split('@')[0] || 'EduQuiz User',
             });
             setView('auth');
           }
         }
       } catch (err) {
-        console.error('[EduQuizz Auth Bootstrap]', err);
+        console.error('[EduQuiz Auth Bootstrap]', err);
       } finally {
         setAuthReady(true);
       }
@@ -302,10 +303,10 @@ function EduQuizzAppShell() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-white">
+      <div className="min-h-screen eduquiz-canvas-bg flex flex-col items-center justify-center gap-3 text-[#171226] dark:text-white">
         <EduQuizzMark size={40} />
         <p className="text-sm font-medium text-[#5C5375] dark:text-[#A99FC4]">
-          Loading EduQuizz by EduSmart Systems...
+          Loading EduQuiz by EduSmart Systems...
         </p>
       </div>
     );
@@ -314,14 +315,14 @@ function EduQuizzAppShell() {
   // Suspended account guard
   if (userProfile && userProfile.status === 'suspended') {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#FAF9FC] dark:bg-[#0D0B14]">
+      <div className="min-h-screen eduquiz-canvas-bg flex items-center justify-center p-6">
         <Card className="max-w-md w-full text-center">
           <EduQuizzMark size={36} />
           <h1 className="mt-4 text-xl font-bold font-display text-[#171226] dark:text-white">
             Account Suspended
           </h1>
           <p className="mt-2 text-sm text-[#5C5375] dark:text-[#A99FC4]">
-            Your EduQuizz account is currently suspended by a platform administrator. Contact your school coordinator or EduSmart Systems support for assistance.
+            Your EduQuiz account is currently suspended by a platform administrator. Contact your school coordinator or EduSmart Systems support for assistance.
           </p>
           <div className="mt-6 flex justify-center">
             <Button variant="outline" onClick={() => void handleSignOut()}>
@@ -363,7 +364,7 @@ function EduQuizzAppShell() {
   // Guest Live Arena (unauthenticated PIN participant — isolated from workspace)
   if (!userProfile && view === 'arena') {
     return (
-      <div className="min-h-screen bg-[#FAF9FC] dark:bg-[#0D0B14] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="min-h-screen eduquiz-canvas-bg px-4 py-6 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto">
           <LiveArenaView
             user={null}
@@ -404,9 +405,9 @@ function EduQuizzAppShell() {
   const allHostableQuizzes = [...privateQuizzes, ...sharedQuizzes];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-[#F5F3FA]">
+    <div className="min-h-screen eduquiz-canvas-bg flex flex-col lg:flex-row text-[#171226] dark:text-[#F5F3FA]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-[#E9E4F2] dark:border-[#241D3A] bg-white dark:bg-[#130F21] p-4 no-print">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-[#DDD4F2] dark:border-[#342B54] bg-white/85 dark:bg-[#19122E]/90 backdrop-blur-md p-4 no-print">
         <button
           type="button"
           onClick={() => setView('dashboard')}
@@ -415,7 +416,7 @@ function EduQuizzAppShell() {
           <EduQuizzMark size={30} />
           <div className="min-w-0">
             <span className="block text-base font-bold font-display tracking-tight text-[#171226] dark:text-white">
-              EduQuizz
+              EduQuiz
             </span>
             <span className="block text-[11px] text-[#6B6285] dark:text-[#988EB5] truncate">
               by EduSmart Systems
@@ -498,14 +499,14 @@ function EduQuizzAppShell() {
       </aside>
 
       {/* Mobile Compact Header (strictly <= 56px height) */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white/95 dark:bg-[#130F21]/95 backdrop-blur-sm border-b border-[#E9E4F2] dark:border-[#241D3A] no-print">
+      <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white/85 dark:bg-[#19122E]/90 backdrop-blur-md border-b border-[#DDD4F2] dark:border-[#342B54] no-print">
         <button
           type="button"
           onClick={() => setView('dashboard')}
           className="flex items-center gap-2 cursor-pointer"
         >
           <EduQuizzMark size={26} />
-          <span className="font-bold font-display text-base text-[#171226] dark:text-white">EduQuizz</span>
+          <span className="font-bold font-display text-base text-[#171226] dark:text-white">EduQuiz</span>
         </button>
 
         <div className="flex items-center gap-1.5">

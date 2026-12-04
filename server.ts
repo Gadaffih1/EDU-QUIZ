@@ -50,7 +50,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
-      service: 'EduQuizz by EduSmart Systems',
+      service: 'EduQuiz by EduSmart Systems',
       maxStudentsPerTeacher: 50,
       maxLiveParticipants: MAX_LIVE_PARTICIPANTS,
       timestamp: new Date().toISOString(),
@@ -196,14 +196,14 @@ async function startServer() {
   app.post('/api/live/sessions', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const body = req.body || {};
-      const hostName = String(body.hostName || req.user?.name || req.user?.email || 'EduQuizz Teacher');
+      const hostName = String(body.hostName || req.user?.name || req.user?.email || 'EduQuiz Teacher');
       const appOrigin = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
 
       const created = await createLiveSession({
         hostId: req.user!.uid,
         hostName,
         quizId: String(body.quizId || 'custom_quiz'),
-        quizTitle: String(body.quizTitle || 'Live EduQuizz Session'),
+        quizTitle: String(body.quizTitle || 'Live EduQuiz Session'),
         grade: String(body.grade || 'Grade 7'),
         learningArea: String(body.learningArea || 'General'),
         mode: body.mode === 'team' ? 'team' : 'individual',
@@ -289,11 +289,11 @@ async function startServer() {
   attachLiveArenaWebSocket(httpServer);
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`[EduQuizz Server] Listening on http://0.0.0.0:${PORT} (mode: ${IS_PROD ? 'production' : 'development'})`);
+    console.log(`[EduQuiz Server] Listening on http://0.0.0.0:${PORT} (mode: ${IS_PROD ? 'production' : 'development'})`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('[EduQuizz Server] Fatal startup error:', err);
+  console.error('[EduQuiz Server] Fatal startup error:', err);
   process.exit(1);
 });

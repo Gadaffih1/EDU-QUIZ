@@ -736,7 +736,7 @@ export function ReportsView({
                 </div>
               </div>
               <p className="mt-3 text-xs text-[#5C5375] dark:text-[#A99FC4]">
-                All XP and badges are computed on the EduQuizz server during verified grading.
+                All XP and badges are computed on the EduQuiz server during verified grading.
               </p>
             </Card>
           </div>
@@ -745,7 +745,7 @@ export function ReportsView({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div>
                 <h2 className="text-lg font-bold font-display text-[#171226] dark:text-white">
-                  EduQuizz Balanced Leaderboards
+                  EduQuiz Balanced Leaderboards
                 </h2>
                 <p className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
                   Age-appropriate display names · Honors teacher class competition & visibility settings.

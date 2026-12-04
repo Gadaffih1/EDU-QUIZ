@@ -422,7 +422,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#FAF9FC] dark:bg-[#0D0B14]">
+        <div className="min-h-screen flex items-center justify-center p-6 eduquiz-canvas-bg">
           <Card className="max-w-lg w-full text-center">
             <AlertTriangle className="w-10 h-10 text-[#DC2626] mx-auto mb-3" />
             <h2 className="text-xl font-bold font-display text-[#171226] dark:text-white">

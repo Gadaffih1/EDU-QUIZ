@@ -44,8 +44,10 @@ export async function requireFirebaseAuth(
   }
 }
 
+const SUPER_ADMIN_EMAILS = new Set(['sadc@gadsasystems.co.ke', 'gadmoz@gmail.com']);
+
 export function isBootstrapAdminEmail(email?: string, verified?: boolean): boolean {
-  return Boolean(verified && email && email.toLowerCase() === 'gadmoz@gmail.com');
+  return Boolean(verified && email && SUPER_ADMIN_EMAILS.has(email.toLowerCase()));
 }
 
 /**

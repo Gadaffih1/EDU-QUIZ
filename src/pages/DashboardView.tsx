@@ -89,7 +89,7 @@ export function DashboardView({
                 : user.role === 'teacher'
                   ? 'Educator Workspace'
                   : 'Learner Workspace'}{' '}
-            · {user.school || 'EduQuizz Kenya'} · {user.gradeFocus || 'CBC Grades 1–12'}
+            · {user.school || 'EduQuiz Kenya'} · {user.gradeFocus || 'CBC Grades 1–12'}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold font-display tracking-tight">
             Welcome back, {user.displayName}

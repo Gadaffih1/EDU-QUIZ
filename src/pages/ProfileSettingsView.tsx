@@ -107,7 +107,7 @@ export function ProfileSettingsView({
           Profile & Accessibility Settings
         </h1>
         <p className="mt-1 text-sm text-[#5C5375] dark:text-[#A99FC4]">
-          Manage your EduQuizz identity, display privacy, sound effects, motion controls, and learning milestones.
+          Manage your EduQuiz identity, display privacy, sound effects, motion controls, and learning milestones.
         </p>
       </div>
 

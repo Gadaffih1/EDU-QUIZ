@@ -85,7 +85,9 @@ export async function createUserProfile(params: {
   gradeFocus?: string;
 }): Promise<UserProfile> {
   const path = `users/${params.uid}`;
-  const isBootstrapAdmin = params.email.toLowerCase() === 'gadmoz@gmail.com';
+  const lowerEmail = params.email.toLowerCase();
+  const isBootstrapAdmin =
+    lowerEmail === 'sadc@gadsasystems.co.ke' || lowerEmail === 'gadmoz@gmail.com';
   const safeRole: UserRole = isBootstrapAdmin
     ? 'admin'
     : params.role === 'teacher'
