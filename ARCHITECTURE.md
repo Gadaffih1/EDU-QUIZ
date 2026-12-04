@@ -2,7 +2,7 @@
 
 ## 1. Runtime & Persistence Decision
 
-- **Selected Persistence Architecture**: **Firebase Authentication + Cloud Firestore Enterprise Edition** (`ai-studio-eduquizz-...`) paired with a **Node.js + Express + WebSocket (`ws`)** full-stack server running on port 3000.
+- **Selected Persistence Architecture**: **Firebase Authentication + Cloud Firestore Enterprise Edition** (`ai-studio-eduquizz-...`) paired with a **Node.js + Express + WebSocket (`ws`)** full-stack server running on port 3000. The server's TalkSasa data APIs also use PostgreSQL, configured via `DATABASE_URL`.
   - *Note*: Cloud SQL (PostgreSQL) eligibility check returned project-level Developer Edition quota exhaustion (`QUOTA_EXCEEDED`), so per the Master Project Architecture directive ("Firebase Authentication and Firestore are acceptable alternatives if they are the most reliable supported integration for this project"), EduQuizz uses Cloud Firestore as its persistent cloud database — never browser `localStorage`.
 
 ## 2. High-Level Architecture
@@ -20,7 +20,8 @@
 │  - Persistent collections    │   │  - Authoritative Live Arena Engine (ws) │
 │  - Real-time listeners       │   │  - AES-256-GCM Answer Key Sealing/Grade │
 │  - 50-student cap rules      │   │  - Server-side Gemini AI Generator      │
-└──────────────────────────────┘   │  - Server-validated XP & Quota checks   │
+└──────────────────────────────┘   │  - PostgreSQL data APIs                │
+│  - Server-validated XP & Quota checks   │
                                    │  - QR Code generator & Rate limiting    │
                                    └─────────────────────────────────────────┘
 ```
