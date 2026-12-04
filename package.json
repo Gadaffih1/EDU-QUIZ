@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "npx eslint firestore.rules",
-    "db:seed": "tsx server/seedTalksasa.ts"
+    "db:seed": "tsx server/seedTalksasa.ts",
+    "db:export": "tsx server/exportMysql.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

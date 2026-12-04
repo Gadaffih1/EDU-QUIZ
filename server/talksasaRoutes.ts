@@ -25,6 +25,7 @@ import {
   dbCreateUser,
   dbDeletePromoMedia,
   dbDeleteQuiz,
+  dbExportMysqlDump,
   dbFindUserByEmail,
   dbFindUserByUid,
   dbGetAttemptById,
@@ -672,6 +673,28 @@ export function attachTalkSasaRoutes(app: Express): void {
       res.json({ ok: true });
     } catch (err) {
       handleServerError(res, 'delete-promo', err);
+    }
+  });
+
+  app.get('/api/data/admin/export-mysql', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { filename, sql, tableCounts } = await dbExportMysqlDump();
+      const totalRows = Object.values(tableCounts).reduce((sum, n) => sum + n, 0);
+      await dbWriteAuditLog({
+        id: generateId('log'),
+        actorId: req.user!.uid,
+        actorEmail: req.user!.email,
+        action: 'MYSQL_DATABASE_EXPORTED',
+        targetType: 'database',
+        targetId: 'talksasa_mysql',
+        summary: `Exported MySQL dump ${filename} (${totalRows} total rows across ${Object.keys(tableCounts).length} tables).`,
+      });
+      res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(sql);
+    } catch (err) {
+      handleServerError(res, 'export-mysql', err);
     }
   });
 

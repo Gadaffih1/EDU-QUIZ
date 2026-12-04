@@ -3,6 +3,7 @@ import {
   Activity,
   BookOpenCheck,
   CheckCircle2,
+  Download,
   Megaphone,
   Plus,
   RefreshCw,
@@ -99,6 +100,7 @@ export function AdminConsoleView({
   });
 
   const [loading, setLoading] = useState(false);
+  const [exportingSql, setExportingSql] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null);
 
   // Moderation notes map
@@ -376,6 +378,46 @@ export function AdminConsoleView({
     }
   };
 
+  const handleExportMysql = async () => {
+    setExportingSql(true);
+    setNotice(null);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/data/admin/export-mysql', { headers });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(typeof errData?.error === 'string' ? errData.error : 'Unable to export MySQL database.');
+      }
+      const sqlText = await res.text();
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const filename = match?.[1] || `eduquiz_talksasa_export_${new Date().toISOString().slice(0, 10)}.sql`;
+
+      const blob = new Blob([sqlText], { type: 'application/sql;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      setNotice({
+        tone: 'success',
+        message: `Downloaded ${filename} ready for TalkSasa cPanel → phpMyAdmin import.`,
+      });
+      await loadAdminData();
+    } catch (err) {
+      setNotice({
+        tone: 'error',
+        message: err instanceof Error ? err.message : 'Failed to export MySQL dump.',
+      });
+    } finally {
+      setExportingSql(false);
+    }
+  };
+
   const filteredUsers = usersList.filter((u) => {
     if (!userQuery.trim()) return true;
     const q = userQuery.toLowerCase();
@@ -412,10 +454,24 @@ export function AdminConsoleView({
             Backend-enforced platform governance, shared quiz review, CBC verification, AI quotas, and EduSmart campaigns.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void loadAdminData()} disabled={loading}>
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isFullAdmin && (
+            <Button
+              variant="secondary"
+              tint="mint"
+              size="sm"
+              onClick={() => void handleExportMysql()}
+              disabled={exportingSql}
+            >
+              <Download className="w-4 h-4" />
+              {exportingSql ? 'Exporting SQL...' : 'Export MySQL (.sql)'}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => void loadAdminData()} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {notice && (
@@ -968,7 +1024,7 @@ export function AdminConsoleView({
               </h3>
               {promoItems.length === 0 ? (
                 <p className="text-sm text-[#5C5375] dark:text-[#A99FC4]">
-                  No custom Firestore campaigns saved yet. Default EduSmart Systems showcase assets are active until you publish custom campaigns.
+                  No custom TalkSasa database campaigns saved yet. Default EduSmart Systems showcase assets are active until you publish custom campaigns.
                 </p>
               ) : (
                 <div className="space-y-3">

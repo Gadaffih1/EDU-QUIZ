@@ -1773,3 +1773,308 @@ export async function dbDeletePromoMedia(id: string): Promise<void> {
   }
   await pool.execute('DELETE FROM promo_media WHERE id = ?', [id]);
 }
+
+// ============================================================================
+// MYSQL / MARIADB FULL SQL EXPORT (PHPMYADMIN & TALKSASA COMPATIBLE)
+// ============================================================================
+
+function sqlVal(val: unknown): string {
+  if (val === undefined || val === null) return 'NULL';
+  if (typeof val === 'boolean') return val ? '1' : '0';
+  if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '0';
+  return mysql.escape(String(val));
+}
+
+function formatInsertUpsert(table: string, columns: string[], rows: unknown[][]): string[] {
+  if (rows.length === 0) return [`-- No rows currently in \`${table}\``];
+  const colList = columns.map((c) => `\`${c}\``).join(', ');
+  const updateCols = columns
+    .slice(1)
+    .map((c) => `\`${c}\` = VALUES(\`${c}\`)`)
+    .join(', ');
+
+  return rows.map((row) => {
+    const valuesSql = row.map(sqlVal).join(', ');
+    if (!updateCols) {
+      return `INSERT IGNORE INTO \`${table}\` (${colList}) VALUES (${valuesSql});`;
+    }
+    return `INSERT INTO \`${table}\` (${colList}) VALUES (${valuesSql}) ON DUPLICATE KEY UPDATE ${updateCols};`;
+  });
+}
+
+/**
+ * Generates a complete, idempotent TalkSasa MySQL/MariaDB `.sql` dump containing all 14 table
+ * definitions plus live rows. Password hashes are intentionally exported as NULL so credential
+ * hashes are never exposed in downloaded SQL files.
+ */
+export async function dbExportMysqlDump(): Promise<{
+  filename: string;
+  sql: string;
+  tableCounts: Record<string, number>;
+}> {
+  const exportedAt = new Date().toISOString();
+  const dateStamp = exportedAt.slice(0, 10);
+  const filename = `eduquiz_talksasa_export_${dateStamp}.sql`;
+
+  const lines: string[] = [
+    '-- ============================================================================',
+    '-- EduQuiz by EduSmart Systems — Full TalkSasa MySQL / MariaDB Export',
+    '-- Website: https://eduquizz.edusmart.co.ke',
+    `-- Exported (UTC): ${exportedAt}`,
+    '-- Import via TalkSasa cPanel -> phpMyAdmin -> Import',
+    '-- Note: password_hash values are excluded (NULL) for account security.',
+    '-- ============================================================================',
+    '',
+    'SET NAMES utf8mb4;',
+    "SET time_zone = '+00:00';",
+    'SET FOREIGN_KEY_CHECKS = 0;',
+    '',
+    '-- ----------------------------------------------------------------------------',
+    '-- 1. SCHEMA DEFINITIONS',
+    '-- ----------------------------------------------------------------------------',
+    '',
+  ];
+
+  for (const ddl of SCHEMA_STATEMENTS) {
+    lines.push(`${ddl.trim()};`, '');
+  }
+
+  lines.push(
+    '-- ----------------------------------------------------------------------------',
+    '-- 2. DATA EXPORT (IDEMPOTENT UPSERTS)',
+    '-- ----------------------------------------------------------------------------',
+    ''
+  );
+
+  const tableCounts: Record<string, number> = {};
+
+  if (pool) {
+    const tableSpecs: Array<{ name: string; columns: string[]; redactColumn?: string }> = [
+      {
+        name: 'platform_config',
+        columns: ['id', 'default_monthly_ai_limit', 'max_students_per_teacher', 'max_live_participants', 'maintenance_mode', 'updated_by'],
+      },
+      {
+        name: 'users',
+        columns: [
+          'uid', 'display_name', 'public_alias', 'email', 'password_hash', 'role', 'status',
+          'school', 'county', 'grade_focus', 'avatar_color', 'active_student_count', 'xp', 'level', 'streak_days',
+          'sound_enabled', 'reduced_motion', 'theme', 'show_on_leaderboards',
+        ],
+        redactColumn: 'password_hash',
+      },
+      {
+        name: 'classes',
+        columns: ['id', 'teacher_id', 'teacher_name', 'name', 'grade', 'learning_area', 'invite_code', 'active_count', 'competitions_enabled', 'show_rankings', 'archived'],
+      },
+      {
+        name: 'class_memberships',
+        columns: ['id', 'class_id', 'teacher_id', 'student_id', 'student_name', 'grade', 'learning_area', 'status'],
+      },
+      {
+        name: 'curriculum_nodes',
+        columns: ['id', 'grade', 'grade_band', 'learning_area', 'strand', 'sub_strand', 'learning_outcome', 'verification_status', 'source_note', 'updated_by'],
+      },
+      {
+        name: 'quizzes',
+        columns: [
+          'id', 'owner_id', 'owner_name', 'title', 'description', 'grade', 'grade_band', 'learning_area', 'strand', 'sub_strand',
+          'learning_outcome', 'difficulty', 'language', 'library_scope', 'moderation_status', 'review_notes', 'reviewed_by',
+          'version', 'ai_generated', 'question_count', 'questions_json', 'is_sample_preview',
+        ],
+      },
+      {
+        name: 'quiz_versions',
+        columns: ['id', 'quiz_id', 'owner_id', 'version', 'title', 'questions_json'],
+      },
+      {
+        name: 'assignments',
+        columns: [
+          'id', 'teacher_id', 'teacher_name', 'class_id', 'class_name', 'assigned_student_ids_json', 'quiz_id', 'quiz_version',
+          'title', 'instructions', 'mode', 'grade', 'learning_area', 'open_date', 'due_date', 'time_limit_minutes', 'max_attempts',
+          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key', 'status',
+        ],
+      },
+      {
+        name: 'attempts',
+        columns: [
+          'id', 'assignment_id', 'teacher_id', 'student_id', 'student_name', 'class_id', 'quiz_id', 'quiz_version',
+          'learning_area', 'grade', 'mode', 'score', 'max_score', 'percentage', 'correct_count', 'total_questions',
+          'xp_awarded', 'needs_teacher_review', 'teacher_feedback', 'responses_json',
+        ],
+      },
+      {
+        name: 'badges',
+        columns: ['id', 'student_id', 'title', 'description', 'category'],
+      },
+      {
+        name: 'live_session_records',
+        columns: ['id', 'pin', 'host_id', 'host_name', 'quiz_id', 'quiz_title', 'grade', 'learning_area', 'mode', 'participant_count', 'average_accuracy', 'top_performers_json', 'ended_at'],
+      },
+      {
+        name: 'ai_quotas',
+        columns: ['id', 'user_id', 'month_key', 'used_count', 'monthly_limit'],
+      },
+      {
+        name: 'promo_media',
+        columns: ['id', 'type', 'title', 'subtitle', 'description', 'media_url', 'destination_url', 'cta_label', 'display_order', 'active', 'start_date', 'end_date'],
+      },
+      {
+        name: 'audit_logs',
+        columns: ['id', 'actor_id', 'actor_email', 'action', 'target_type', 'target_id', 'summary'],
+      },
+    ];
+
+    for (const spec of tableSpecs) {
+      const colSelect = spec.columns.map((c) => `\`${c}\``).join(', ');
+      const [rows] = await pool.execute<RowDataPacket[]>(`SELECT ${colSelect} FROM \`${spec.name}\``);
+      tableCounts[spec.name] = rows.length;
+      const matrix = rows.map((r) =>
+        spec.columns.map((c) => (spec.redactColumn === c ? null : r[c]))
+      );
+      lines.push(`-- Table: ${spec.name} (${rows.length} rows)`);
+      lines.push(...formatInsertUpsert(spec.name, spec.columns, matrix), '');
+    }
+  } else {
+    const sections: Array<{ name: string; columns: string[]; rows: unknown[][] }> = [
+      {
+        name: 'platform_config',
+        columns: ['id', 'default_monthly_ai_limit', 'max_students_per_teacher', 'max_live_participants', 'maintenance_mode', 'updated_by'],
+        rows: [[
+          'global',
+          mem.config.defaultMonthlyAiLimit,
+          mem.config.maxStudentsPerTeacher,
+          mem.config.maxLiveParticipants,
+          mem.config.maintenanceMode ? 1 : 0,
+          mem.config.updatedBy || 'talksasa_seed',
+        ]],
+      },
+      {
+        name: 'users',
+        columns: [
+          'uid', 'display_name', 'public_alias', 'email', 'password_hash', 'role', 'status',
+          'school', 'county', 'grade_focus', 'avatar_color', 'active_student_count', 'xp', 'level', 'streak_days',
+          'sound_enabled', 'reduced_motion', 'theme', 'show_on_leaderboards',
+        ],
+        rows: Array.from(mem.users.values()).map((u) => [
+          u.uid, u.displayName, u.publicAlias || '', u.email, null, u.role, u.status,
+          u.school || '', u.county || 'Nairobi', u.gradeFocus || 'Grade 7', u.avatarColor || '#6D28D9',
+          u.activeStudentCount, u.xp, u.level, u.streakDays,
+          u.soundEnabled ? 1 : 0, u.reducedMotion ? 1 : 0, u.theme, u.showOnLeaderboards !== false ? 1 : 0,
+        ]),
+      },
+      {
+        name: 'classes',
+        columns: ['id', 'teacher_id', 'teacher_name', 'name', 'grade', 'learning_area', 'invite_code', 'active_count', 'competitions_enabled', 'show_rankings', 'archived'],
+        rows: Array.from(mem.classes.values()).map((c) => [
+          c.id, c.teacherId, c.teacherName, c.name, c.grade, c.learningArea, c.inviteCode,
+          c.activeCount, c.competitionsEnabled ? 1 : 0, c.showRankings ? 1 : 0, c.archived ? 1 : 0,
+        ]),
+      },
+      {
+        name: 'class_memberships',
+        columns: ['id', 'class_id', 'teacher_id', 'student_id', 'student_name', 'grade', 'learning_area', 'status'],
+        rows: Array.from(mem.memberships.values()).map((m) => [
+          m.id, m.classId, m.teacherId, m.studentId, m.studentName, m.grade, m.learningArea, m.status,
+        ]),
+      },
+      {
+        name: 'curriculum_nodes',
+        columns: ['id', 'grade', 'grade_band', 'learning_area', 'strand', 'sub_strand', 'learning_outcome', 'verification_status', 'source_note', 'updated_by'],
+        rows: Array.from(mem.curriculum.values()).map((n) => [
+          n.id, n.grade, n.gradeBand, n.learningArea, n.strand, n.subStrand, n.learningOutcome, n.verificationStatus, n.sourceNote || '', n.updatedBy,
+        ]),
+      },
+      {
+        name: 'quizzes',
+        columns: [
+          'id', 'owner_id', 'owner_name', 'title', 'description', 'grade', 'grade_band', 'learning_area', 'strand', 'sub_strand',
+          'learning_outcome', 'difficulty', 'language', 'library_scope', 'moderation_status', 'review_notes', 'reviewed_by',
+          'version', 'ai_generated', 'question_count', 'questions_json', 'is_sample_preview',
+        ],
+        rows: Array.from(mem.quizzes.values()).map((q) => [
+          q.id, q.ownerId, q.ownerName, q.title, q.description || '', q.grade, q.gradeBand, q.learningArea, q.strand || '', q.subStrand || '',
+          q.learningOutcome || '', q.difficulty, q.language, q.libraryScope, q.moderationStatus, q.reviewNotes || null, q.reviewedBy || null,
+          q.version, q.aiGenerated ? 1 : 0, q.questionCount, JSON.stringify(q.questions), q.isSamplePreview ? 1 : 0,
+        ]),
+      },
+      {
+        name: 'quiz_versions',
+        columns: ['id', 'quiz_id', 'owner_id', 'version', 'title', 'questions_json'],
+        rows: Array.from(mem.quizVersions.values()).map((v) => [
+          v.id, v.quizId, v.ownerId, v.version, v.title, JSON.stringify(v.questions),
+        ]),
+      },
+      {
+        name: 'assignments',
+        columns: [
+          'id', 'teacher_id', 'teacher_name', 'class_id', 'class_name', 'assigned_student_ids_json', 'quiz_id', 'quiz_version',
+          'title', 'instructions', 'mode', 'grade', 'learning_area', 'open_date', 'due_date', 'time_limit_minutes', 'max_attempts',
+          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key', 'status',
+        ],
+        rows: Array.from(mem.assignments.values()).map((a) => [
+          a.id, a.teacherId, a.teacherName || '', a.classId, a.className, JSON.stringify(a.assignedStudentIds || []),
+          a.quizId, a.quizVersion, a.title, a.instructions || '', a.mode, a.grade, a.learningArea, a.openDate || '', a.dueDate || '',
+          a.timeLimitMinutes ?? 0, a.maxAttempts, a.randomizeQuestions ? 1 : 0, a.randomizeAnswers ? 1 : 0, a.allowReview !== false ? 1 : 0,
+          JSON.stringify(a.studentQuestions), a.encryptedAnswerKey, a.status,
+        ]),
+      },
+      {
+        name: 'attempts',
+        columns: [
+          'id', 'assignment_id', 'teacher_id', 'student_id', 'student_name', 'class_id', 'quiz_id', 'quiz_version',
+          'learning_area', 'grade', 'mode', 'score', 'max_score', 'percentage', 'correct_count', 'total_questions',
+          'xp_awarded', 'needs_teacher_review', 'teacher_feedback', 'responses_json',
+        ],
+        rows: Array.from(mem.attempts.values()).map((a) => [
+          a.id, a.assignmentId, a.teacherId, a.studentId, a.studentName, a.classId, a.quizId, a.quizVersion ?? 1,
+          a.learningArea || '', a.grade || '', a.mode || 'homework', a.score, a.maxScore, a.percentage,
+          a.correctCount, a.totalQuestions, a.xpAwarded, a.needsTeacherReview ? 1 : 0, a.teacherFeedback || null,
+          JSON.stringify(a.responses),
+        ]),
+      },
+      {
+        name: 'badges',
+        columns: ['id', 'student_id', 'title', 'description', 'category'],
+        rows: Array.from(mem.badges.values()).map((b) => [b.id, b.studentId, b.title, b.description, b.category]),
+      },
+      {
+        name: 'live_session_records',
+        columns: ['id', 'pin', 'host_id', 'host_name', 'quiz_id', 'quiz_title', 'grade', 'learning_area', 'mode', 'participant_count', 'average_accuracy', 'top_performers_json', 'ended_at'],
+        rows: Array.from(mem.liveRecords.values()).map((r) => [
+          r.id, r.pin, r.hostId, r.hostName, r.quizId, r.quizTitle, r.grade || '', r.learningArea || '', r.mode,
+          r.participantCount, r.averageAccuracy, JSON.stringify(r.topPlayers || []),
+          typeof r.createdAt === 'string' && r.createdAt ? r.createdAt : exportedAt,
+        ]),
+      },
+      {
+        name: 'ai_quotas',
+        columns: ['id', 'user_id', 'month_key', 'used_count', 'monthly_limit'],
+        rows: Array.from(mem.aiQuotas.values()).map((q) => [q.id, q.userId, q.monthKey, q.usedCount, q.monthlyLimit]),
+      },
+      {
+        name: 'promo_media',
+        columns: ['id', 'type', 'title', 'subtitle', 'description', 'media_url', 'destination_url', 'cta_label', 'display_order', 'active', 'start_date', 'end_date'],
+        rows: Array.from(mem.promoMedia.values()).map((p) => [
+          p.id, p.type, p.title, p.subtitle || '', p.description, p.mediaUrl || '', p.destinationUrl || '',
+          p.ctaLabel || '', p.order, p.active ? 1 : 0, p.startDate || null, p.endDate || null,
+        ]),
+      },
+      {
+        name: 'audit_logs',
+        columns: ['id', 'actor_id', 'actor_email', 'action', 'target_type', 'target_id', 'summary'],
+        rows: mem.auditLogs.map((l) => [l.id, l.actorId, l.actorEmail, l.action, l.targetType, l.targetId, l.summary]),
+      },
+    ];
+
+    for (const sec of sections) {
+      tableCounts[sec.name] = sec.rows.length;
+      lines.push(`-- Table: ${sec.name} (${sec.rows.length} rows)`);
+      lines.push(...formatInsertUpsert(sec.name, sec.columns, sec.rows), '');
+    }
+  }
+
+  lines.push('SET FOREIGN_KEY_CHECKS = 1;', '');
+  return { filename, sql: lines.join('\n'), tableCounts };
+}
+
