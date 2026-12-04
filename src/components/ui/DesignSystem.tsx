@@ -36,18 +36,43 @@ export function EduQuizzMark({ size = 28 }: { size?: number }) {
   );
 }
 
+export type SurfaceTint = 'default' | 'lavender' | 'sky' | 'mint' | 'peach' | 'rose' | 'butter';
+
+const CARD_TINT_STYLES: Record<SurfaceTint, string> = {
+  default:
+    'bg-[#FCFAFF] dark:bg-[#19142B] text-[#171226] dark:text-[#F5F3FA] border border-[#DDD4F2] dark:border-[#342B54] border-b-[4px] border-b-[#C4B5E9] dark:border-b-[#0A0714] shadow-[0_10px_24px_-12px_rgba(76,29,149,0.22),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.06)]',
+  lavender:
+    'bg-[#F3EEFF] dark:bg-[#22193D] text-[#2E1065] dark:text-[#F5F3FF] border border-[#CFC0FA] dark:border-[#493482] border-b-[4px] border-b-[#A78BFA] dark:border-b-[#130C26] shadow-[0_10px_24px_-12px_rgba(109,40,217,0.26),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+  sky:
+    'bg-[#EAF6FF] dark:bg-[#122840] text-[#0C3559] dark:text-[#EFF6FF] border border-[#B3DCFC] dark:border-[#275685] border-b-[4px] border-b-[#60A5FA] dark:border-b-[#081626] shadow-[0_10px_24px_-12px_rgba(14,165,233,0.24),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+  mint:
+    'bg-[#E8FBF3] dark:bg-[#0F2D25] text-[#064E3B] dark:text-[#ECFDF5] border border-[#9FE8CA] dark:border-[#1E6352] border-b-[4px] border-b-[#34D399] dark:border-b-[#071A15] shadow-[0_10px_24px_-12px_rgba(16,185,129,0.24),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+  peach:
+    'bg-[#FFF3E6] dark:bg-[#332013] text-[#662D08] dark:text-[#FFF7ED] border border-[#FBD2A5] dark:border-[#784821] border-b-[4px] border-b-[#F59E0B] dark:border-b-[#1C1008] shadow-[0_10px_24px_-12px_rgba(245,158,11,0.25),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+  rose:
+    'bg-[#FFEBF3] dark:bg-[#361528] text-[#70113B] dark:text-[#FDF2F8] border border-[#FAB8D3] dark:border-[#7A2957] border-b-[4px] border-b-[#F472B6] dark:border-b-[#1E0A16] shadow-[0_10px_24px_-12px_rgba(236,72,153,0.24),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+  butter:
+    'bg-[#FEFCE8] dark:bg-[#2E2710] text-[#593E04] dark:text-[#FEFCE8] border border-[#F4E18C] dark:border-[#6E5C1B] border-b-[4px] border-b-[#EAB308] dark:border-b-[#1A1506] shadow-[0_10px_24px_-12px_rgba(234,179,8,0.24),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_12px_24px_-12px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.07)]',
+};
+
 export function Card({
   children,
   className = '',
   padding = 'p-5 sm:p-6',
+  tint = 'default',
+  interactive = false,
 }: {
   children: ReactNode;
   className?: string;
   padding?: string;
+  tint?: SurfaceTint;
+  interactive?: boolean;
 }) {
   return (
     <div
-      className={`rounded-2xl bg-white dark:bg-[#161224] border border-[#E9E4F2] dark:border-[#2A2340] ${padding} ${className}`}
+      className={`rounded-3xl transition-transform duration-150 ${CARD_TINT_STYLES[tint]} ${
+        interactive ? 'hover:-translate-y-1 active:translate-y-0.5' : ''
+      } ${padding} ${className}`}
     >
       {children}
     </div>
@@ -57,39 +82,53 @@ export function Card({
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
+  tint?: Exclude<SurfaceTint, 'default'>;
 }
+
+const BUTTON_TINT_STYLES: Record<Exclude<SurfaceTint, 'default'>, string> = {
+  lavender:
+    'bg-[#EAE0FF] hover:bg-[#DFD0FF] text-[#3B0764] dark:bg-[#3B2173] dark:hover:bg-[#49298F] dark:text-[#F5F3FF] border border-[#C4B5FD] dark:border-[#6D28D9] border-b-[4px] border-b-[#8B5CF6] dark:border-b-[#1E0F40] shadow-[0_6px_14px_-6px_rgba(109,40,217,0.38),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  mint:
+    'bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:hover:bg-[#175242] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[4px] border-b-[#10B981] dark:border-b-[#07211A] shadow-[0_6px_14px_-6px_rgba(16,185,129,0.35),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  sky:
+    'bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:hover:bg-[#184366] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[4px] border-b-[#0EA5E9] dark:border-b-[#071A2B] shadow-[0_6px_14px_-6px_rgba(14,165,233,0.35),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  peach:
+    'bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:hover:bg-[#4F2F1A] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[4px] border-b-[#F59E0B] dark:border-b-[#211208] shadow-[0_6px_14px_-6px_rgba(245,158,11,0.34),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  rose:
+    'bg-[#FFE4EE] hover:bg-[#FFD0E2] text-[#831843] dark:bg-[#47162A] dark:hover:bg-[#5C1D37] dark:text-[#FFF1F2] border border-[#F9A8D4] dark:border-[#8C2D55] border-b-[4px] border-b-[#EC4899] dark:border-b-[#260916] shadow-[0_6px_14px_-6px_rgba(236,72,153,0.36),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+  butter:
+    'bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#5C4104] dark:bg-[#3A3010] dark:hover:bg-[#4C3F15] dark:text-[#FEFCE8] border border-[#FDE047] dark:border-[#7A641D] border-b-[4px] border-b-[#EAB308] dark:border-b-[#1F1A06] shadow-[0_6px_14px_-6px_rgba(234,179,8,0.34),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.12)]',
+};
 
 export function Button({
   variant = 'primary',
   size = 'md',
+  tint,
   className = '',
   children,
   ...rest
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-semibold rounded-2xl transition-all duration-150 whitespace-nowrap shrink-0 hover:-translate-y-0.5 active:translate-y-[2px] active:border-b-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 cursor-pointer';
 
-  const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-    primary:
-      'bg-gradient-to-r from-[#6D28D9] via-[#7E22CE] to-[#DB2777] text-white hover:brightness-110 active:scale-[0.98] shadow-sm shadow-[#6D28D9]/20',
-    secondary:
-      'bg-[#F3EFFB] dark:bg-[#241D3A] text-[#4C1D95] dark:text-[#DDD6FE] hover:bg-[#E9E0FA] dark:hover:bg-[#30274D]',
-    outline:
-      'bg-white dark:bg-[#161224] text-[#171226] dark:text-[#F5F3FA] border border-[#DED7EC] dark:border-[#342B4F] hover:border-[#6D28D9] dark:hover:border-[#A855F7]',
-    ghost:
-      'bg-transparent text-[#52496B] dark:text-[#BDB4D6] hover:bg-[#F3EFFB] dark:hover:bg-[#241D3A] hover:text-[#171226] dark:hover:text-white',
-    danger:
-      'bg-[#DC2626] text-white hover:bg-[#B91C1C] active:scale-[0.98]',
+  const variantToTint: Record<NonNullable<ButtonProps['variant']>, Exclude<SurfaceTint, 'default'>> = {
+    primary: 'lavender',
+    secondary: 'mint',
+    outline: 'sky',
+    ghost: 'peach',
+    danger: 'rose',
   };
 
+  const resolvedTint = tint ?? variantToTint[variant];
+
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-    sm: 'min-h-[38px] px-3.5 py-2 text-xs',
+    sm: 'min-h-[38px] px-4 py-2 text-xs',
     md: 'min-h-[44px] px-5 py-2.5 text-sm',
     lg: 'min-h-[48px] px-6 py-3 text-base',
   };
 
   return (
-    <button className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} {...rest}>
+    <button className={`${base} ${BUTTON_TINT_STYLES[resolvedTint]} ${sizes[size]} ${className}`} {...rest}>
       {children}
     </button>
   );
@@ -109,10 +148,18 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       role="tablist"
-      className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F3EFFB] dark:bg-[#1E1832] border border-[#E9E4F2] dark:border-[#2A2340] ${className}`}
+      className={`inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-[#F3EFFB] dark:bg-[#1C1630] border border-[#DDD4F2] dark:border-[#342B54] border-b-[3px] border-b-[#C9BCEB] dark:border-b-[#0B0816] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] ${className}`}
     >
-      {options.map((opt) => {
+      {options.map((opt, idx) => {
         const active = opt.value === value;
+        const activeTints = [
+          'bg-[#EAE0FF] text-[#3B0764] border-[#B69DF8] border-b-[#7C3AED] dark:bg-[#3B2173] dark:text-[#F5F3FF] dark:border-[#6D28D9]',
+          'bg-[#DCFCE7] text-[#064E3B] border-[#86EFAC] border-b-[#10B981] dark:bg-[#113D31] dark:text-[#ECFDF5] dark:border-[#1E6B56]',
+          'bg-[#E0F2FE] text-[#0C4A6E] border-[#7DD3FC] border-b-[#0EA5E9] dark:bg-[#12334F] dark:text-[#F0F9FF] dark:border-[#245C8A]',
+          'bg-[#FFF1E0] text-[#7C2D12] border-[#FDBA74] border-b-[#F59E0B] dark:bg-[#3D2414] dark:text-[#FFF7ED] dark:border-[#7D4722]',
+          'bg-[#FFE4EE] text-[#831843] border-[#F9A8D4] border-b-[#EC4899] dark:bg-[#47162A] dark:text-[#FFF1F2] dark:border-[#8C2D55]',
+        ];
+        const activeStyle = activeTints[idx % activeTints.length];
         return (
           <button
             key={opt.value}
@@ -120,10 +167,10 @@ export function SegmentedControl<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(opt.value)}
-            className={`min-h-[36px] px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
               active
-                ? 'bg-white dark:bg-[#2C2447] text-[#171226] dark:text-white shadow-xs'
-                : 'text-[#5C5375] dark:text-[#ADA3C9] hover:text-[#171226] dark:hover:text-white'
+                ? `${activeStyle} border border-b-[3px] shadow-xs -translate-y-[1px]`
+                : 'text-[#4C4266] dark:text-[#BDB4D6] hover:bg-white/70 dark:hover:bg-[#2A2146] hover:text-[#171226] dark:hover:text-white'
             }`}
           >
             {opt.label}
@@ -145,23 +192,50 @@ export function StatMetric({
   subtext?: string;
   accent?: 'violet' | 'pink' | 'emerald' | 'amber';
 }) {
-  const accentText =
+  const tint: SurfaceTint =
     accent === 'pink'
-      ? 'text-[#DB2777] dark:text-[#F472B6]'
+      ? 'rose'
       : accent === 'emerald'
-        ? 'text-[#059669] dark:text-[#34D399]'
+        ? 'mint'
         : accent === 'amber'
-          ? 'text-[#D97706] dark:text-[#FBBF24]'
-          : 'text-[#6D28D9] dark:text-[#C084FC]';
+          ? 'peach'
+          : 'lavender';
+
+  const labelTone =
+    accent === 'pink'
+      ? 'text-[#831843] dark:text-[#FBCFE8]'
+      : accent === 'emerald'
+        ? 'text-[#065F46] dark:text-[#A7F3D0]'
+        : accent === 'amber'
+          ? 'text-[#7C2D12] dark:text-[#FDE68A]'
+          : 'text-[#4C1D95] dark:text-[#DDD6FE]';
+
+  const valueTone =
+    accent === 'pink'
+      ? 'text-[#70113B] dark:text-[#F9A8D4]'
+      : accent === 'emerald'
+        ? 'text-[#064E3B] dark:text-[#6EE7B7]'
+        : accent === 'amber'
+          ? 'text-[#662D08] dark:text-[#FCD34D]'
+          : 'text-[#2E1065] dark:text-[#E9D5FF]';
+
+  const subTone =
+    accent === 'pink'
+      ? 'text-[#831843]/85 dark:text-[#FBCFE8]/80'
+      : accent === 'emerald'
+        ? 'text-[#065F46]/85 dark:text-[#A7F3D0]/80'
+        : accent === 'amber'
+          ? 'text-[#7C2D12]/85 dark:text-[#FDE68A]/80'
+          : 'text-[#4C1D95]/85 dark:text-[#DDD6FE]/80';
 
   return (
-    <Card padding="p-5">
-      <p className="text-xs font-medium text-[#5C5375] dark:text-[#A99FC4]">{label}</p>
-      <p className={`mt-2 text-2xl sm:text-3xl font-bold font-display tabular-nums tracking-tight ${accentText}`}>
+    <Card padding="p-5" tint={tint} interactive>
+      <p className={`text-xs font-semibold ${labelTone}`}>{label}</p>
+      <p className={`mt-2 text-2xl sm:text-3xl font-bold font-display tabular-nums tracking-tight ${valueTone}`}>
         {value}
       </p>
       {subtext && (
-        <p className="mt-1.5 text-xs text-[#6B6285] dark:text-[#988EB5]">{subtext}</p>
+        <p className={`mt-1.5 text-xs ${subTone}`}>{subtext}</p>
       )}
     </Card>
   );

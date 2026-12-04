@@ -4,10 +4,10 @@ import type { StudentQuestion } from '../types/eduquizz.ts';
 import { SafeImage } from './ui/DesignSystem.tsx';
 
 const CHOICE_ACCENTS = [
-  'border-[#7C3AED]/40 bg-[#F5F3FF] dark:bg-[#231942] hover:border-[#6D28D9]',
-  'border-[#DB2777]/40 bg-[#FDF2F8] dark:bg-[#3B152C] hover:border-[#DB2777]',
-  'border-[#0284C7]/40 bg-[#F0F9FF] dark:bg-[#112A3E] hover:border-[#0284C7]',
-  'border-[#D97706]/40 bg-[#FFFBEB] dark:bg-[#36260E] hover:border-[#D97706]',
+  'bg-[#F3EEFF] hover:bg-[#EAE0FF] text-[#2E1065] dark:bg-[#22193D] dark:text-[#F5F3FF] border-[#C4B5FD] dark:border-[#5B3EA8] border-b-[#8B5CF6]',
+  'bg-[#FFEBF3] hover:bg-[#FFDCEB] text-[#70113B] dark:bg-[#361528] dark:text-[#FDF2F8] border-[#F9A8D4] dark:border-[#8C2D55] border-b-[#EC4899]',
+  'bg-[#EAF6FF] hover:bg-[#D8EEFF] text-[#0C3559] dark:bg-[#122840] dark:text-[#EFF6FF] border-[#93C5FD] dark:border-[#275685] border-b-[#0EA5E9]',
+  'bg-[#E8FBF3] hover:bg-[#D5F7E8] text-[#064E3B] dark:bg-[#0F2D25] dark:text-[#ECFDF5] border-[#86EFAC] dark:border-[#1E6352] border-b-[#10B981]',
 ];
 
 export function QuestionAnswerInput({
@@ -34,7 +34,7 @@ export function QuestionAnswerInput({
       {/* Visual / Diagram Display */}
       {(question.type === 'image_based' || question.type === 'diagram_based') && question.mediaUrl && (
         <div className="space-y-2">
-          <div className="aspect-[16/9] max-h-[280px] w-full rounded-xl overflow-hidden border border-[#E9E4F2] dark:border-[#2A2340]">
+          <div className="aspect-[16/9] max-h-[280px] w-full rounded-2xl overflow-hidden border border-[#E9E4F2] dark:border-[#2A2340]">
             <SafeImage
               src={question.mediaUrl}
               alt="Question reference visual"
@@ -55,7 +55,7 @@ export function QuestionAnswerInput({
 
       {/* Single Choice / True-False / Image / Diagram */}
       {isSingleChoice && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {question.options.map((opt, idx) => {
             const selected = value[0] === opt;
             return (
@@ -68,22 +68,22 @@ export function QuestionAnswerInput({
                   onChange(next);
                   if (onInstantSubmit) onInstantSubmit(next);
                 }}
-                className={`min-h-[56px] p-4 rounded-xl border-2 text-left transition-all flex items-center gap-3 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[58px] p-4 rounded-2xl border border-b-[4px] text-left transition-all duration-150 flex items-center gap-3 hover:-translate-y-0.5 active:translate-y-[2px] active:border-b-[2px] shadow-[0_8px_16px_-10px_rgba(30,20,60,0.28),inset_0_1px_0_rgba(255,255,255,0.8)] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   selected
-                    ? 'border-[#6D28D9] dark:border-[#C084FC] bg-[#6D28D9] text-white shadow-sm'
-                    : `${CHOICE_ACCENTS[idx % CHOICE_ACCENTS.length]} text-[#171226] dark:text-white`
+                    ? 'border-[#6D28D9] dark:border-[#C084FC] border-b-[#4C1D95] bg-[#FEF08A] dark:bg-[#4C1D95] text-[#3B0764] dark:text-white ring-2 ring-[#6D28D9]/40'
+                    : CHOICE_ACCENTS[idx % CHOICE_ACCENTS.length]
                 }`}
               >
                 <span
-                  className={`w-8 h-8 rounded-lg font-mono text-sm font-bold flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 rounded-xl font-mono text-sm font-bold flex items-center justify-center shrink-0 ${
                     selected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-white/80 dark:bg-black/25 text-[#171226] dark:text-white'
+                      ? 'bg-[#6D28D9] text-white'
+                      : 'bg-white/85 dark:bg-black/30 text-current'
                   }`}
                 >
                   {String.fromCharCode(65 + idx)}
                 </span>
-                <span className="text-sm sm:text-base font-medium leading-snug">{opt}</span>
+                <span className="text-sm sm:text-base font-semibold leading-snug">{opt}</span>
               </button>
             );
           })}
@@ -94,7 +94,7 @@ export function QuestionAnswerInput({
       {question.type === 'multiple_select' && (
         <div className="space-y-2.5">
           <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">Select all answers that apply.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {question.options.map((opt, idx) => {
               const selected = value.includes(opt);
               return (
@@ -106,18 +106,18 @@ export function QuestionAnswerInput({
                     const next = selected ? value.filter((v) => v !== opt) : [...value, opt];
                     onChange(next);
                   }}
-                  className={`min-h-[54px] p-4 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-3 cursor-pointer disabled:opacity-60 ${
+                  className={`min-h-[56px] p-4 rounded-2xl border border-b-[4px] text-left transition-all duration-150 flex items-center justify-between gap-3 hover:-translate-y-0.5 active:translate-y-[2px] active:border-b-[2px] shadow-[0_8px_16px_-10px_rgba(30,20,60,0.28),inset_0_1px_0_rgba(255,255,255,0.8)] cursor-pointer disabled:opacity-60 ${
                     selected
-                      ? 'border-[#6D28D9] dark:border-[#C084FC] bg-[#6D28D9] text-white'
-                      : 'border-[#DED7EC] dark:border-[#342B4F] bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-white hover:border-[#6D28D9]'
+                      ? 'border-[#6D28D9] dark:border-[#C084FC] border-b-[#4C1D95] bg-[#FEF08A] dark:bg-[#4C1D95] text-[#3B0764] dark:text-white ring-2 ring-[#6D28D9]/40'
+                      : CHOICE_ACCENTS[idx % CHOICE_ACCENTS.length]
                   }`}
                 >
-                  <span className="text-sm font-medium">{opt}</span>
+                  <span className="text-sm font-semibold">{opt}</span>
                   <span
-                    className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
+                    className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
                       selected
-                        ? 'bg-white text-[#6D28D9] border-white'
-                        : 'border-[#B9AECB] dark:border-[#493E6E]'
+                        ? 'bg-[#6D28D9] text-white border-[#6D28D9]'
+                        : 'bg-white/80 dark:bg-black/25 border-current/30'
                     }`}
                   >
                     {selected && <Check className="w-4 h-4" />}

@@ -204,30 +204,33 @@ export function QuizLibraryView({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filtered.map((q) => (
-            <Card key={q.id} className="flex flex-col justify-between">
-              <div>
-                <p className="text-xs font-medium text-[#6D28D9] dark:text-[#C084FC]">
-                  {q.grade} · {q.learningArea} · {q.language}
-                  {q.isSamplePreview ? ' · Sample Preview' : ''}
-                </p>
-                <h3 className="mt-1.5 text-lg font-bold font-display leading-snug">{q.title}</h3>
-                {q.description && (
-                  <p className="mt-1.5 text-sm text-[#5C5375] dark:text-[#A99FC4] line-clamp-2">
-                    {q.description}
+          {filtered.map((q, idx) => {
+            const cardTints = ['lavender', 'sky', 'mint', 'peach', 'rose', 'butter'] as const;
+            const tint = cardTints[idx % cardTints.length];
+            return (
+              <Card key={q.id} tint={tint} interactive className="flex flex-col justify-between">
+                <div>
+                  <p className="text-xs font-semibold opacity-80">
+                    {q.grade} · {q.learningArea} · {q.language}
+                    {q.isSamplePreview ? ' · Sample Preview' : ''}
                   </p>
-                )}
-                <p className="mt-3 text-xs text-[#6B6285] dark:text-[#988EB5]">
-                  {q.questionCount} questions · {q.difficulty} · v{q.version} · {q.moderationStatus.replace('_', ' ')}
-                </p>
-                {q.strand && (
-                  <p className="mt-1 text-xs text-[#6B6285] dark:text-[#988EB5] truncate">
-                    Strand: {q.strand}{q.subStrand ? ` / ${q.subStrand}` : ''}
+                  <h3 className="mt-1.5 text-lg font-bold font-display leading-snug">{q.title}</h3>
+                  {q.description && (
+                    <p className="mt-1.5 text-sm opacity-90 line-clamp-2">
+                      {q.description}
+                    </p>
+                  )}
+                  <p className="mt-3 text-xs font-medium opacity-80">
+                    {q.questionCount} questions · {q.difficulty} · v{q.version} · {q.moderationStatus.replace('_', ' ')}
                   </p>
-                )}
-              </div>
+                  {q.strand && (
+                    <p className="mt-1 text-xs opacity-75 truncate">
+                      Strand: {q.strand}{q.subStrand ? ` / ${q.subStrand}` : ''}
+                    </p>
+                  )}
+                </div>
 
-              <div className="mt-5 pt-4 border-t border-[#EFEAF8] dark:border-[#241D3A] flex flex-wrap gap-2">
+                <div className="mt-5 pt-4 border-t border-black/10 dark:border-white/10 flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => onHostLive(q)}>
                   <Play className="w-3.5 h-3.5" />
                   Host Live
@@ -278,7 +281,8 @@ export function QuizLibraryView({
                 )}
               </div>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 

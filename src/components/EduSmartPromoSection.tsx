@@ -131,7 +131,7 @@ export function EduSmartPromoSection({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" onClick={() => { setEnquirySubmitted(false); setEnquiryOpen(true); }}>
+            <Button tint="peach" onClick={() => { setEnquirySubmitted(false); setEnquiryOpen(true); }}>
               <Mail className="w-4 h-4" />
               Contact EduSmart
             </Button>
@@ -139,7 +139,7 @@ export function EduSmartPromoSection({
               href="https://edusmart.co.ke"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-sm font-medium text-[#6D28D9] dark:text-[#C084FC] hover:underline whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl text-sm font-semibold bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:hover:bg-[#184366] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[4px] border-b-[#0EA5E9] dark:border-b-[#071A2B] shadow-[0_6px_14px_-6px_rgba(14,165,233,0.35),inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[2px] whitespace-nowrap shrink-0"
             >
               Visit edusmart.co.ke
               <ExternalLink className="w-4 h-4" />
@@ -153,19 +153,19 @@ export function EduSmartPromoSection({
             {banners.map((banner) => (
               <div
                 key={banner.id}
-                className="rounded-2xl bg-gradient-to-r from-[#4C1D95] via-[#6D28D9] to-[#BE185D] p-5 sm:p-6 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                className="rounded-3xl bg-[#F3EEFF] dark:bg-[#22193D] border border-[#CFC0FA] dark:border-[#493482] border-b-[4px] border-b-[#A78BFA] dark:border-b-[#130C26] shadow-[0_10px_24px_-12px_rgba(109,40,217,0.26),inset_0_1px_0_rgba(255,255,255,0.85)] p-5 sm:p-6 text-[#2E1065] dark:text-[#F5F3FF] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
                 <div>
-                  <p className="text-xs text-white/80">{banner.subtitle || 'EduSmart Systems Announcement'}</p>
+                  <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#DDD6FE]">{banner.subtitle || 'EduSmart Systems Announcement'}</p>
                   <h3 className="mt-1 text-lg font-bold font-display">{banner.title}</h3>
-                  <p className="mt-1 text-sm text-white/90">{banner.description}</p>
+                  <p className="mt-1 text-sm text-[#432B78] dark:text-[#DDD6FE]">{banner.description}</p>
                 </div>
                 {banner.destinationUrl && (
                   <a
                     href={banner.destinationUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#4C1D95] font-semibold text-sm hover:bg-white/95 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[4px] border-b-[#10B981] font-semibold text-sm transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[2px] whitespace-nowrap shrink-0"
                   >
                     {banner.ctaLabel || 'Learn More'}
                     <ExternalLink className="w-4 h-4" />
@@ -220,7 +220,7 @@ export function EduSmartPromoSection({
                   type="button"
                   onClick={() => setCarouselPaused((p) => !p)}
                   aria-label={carouselPaused ? 'Play carousel' : 'Pause carousel'}
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#E9E4F2] dark:border-[#2A2340] text-[#52496B] dark:text-[#BDB4D6] hover:border-[#6D28D9] cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[3px] border-b-[#F59E0B] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
                 >
                   {carouselPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
                 </button>
@@ -228,7 +228,7 @@ export function EduSmartPromoSection({
                   type="button"
                   onClick={() => setSlideIdx((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
                   aria-label="Previous slide"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#E9E4F2] dark:border-[#2A2340] text-[#52496B] dark:text-[#BDB4D6] hover:border-[#6D28D9] cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[3px] border-b-[#0EA5E9] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -236,7 +236,7 @@ export function EduSmartPromoSection({
                   type="button"
                   onClick={() => setSlideIdx((prev) => (prev + 1) % safeSlides.length)}
                   aria-label="Next slide"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#E9E4F2] dark:border-[#2A2340] text-[#52496B] dark:text-[#BDB4D6] hover:border-[#6D28D9] cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[3px] border-b-[#10B981] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -343,41 +343,48 @@ export function EduSmartPromoSection({
         {/* Product Cards */}
         {!compact && products.length > 0 && (
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-            {products.map((prod) => (
-              <Card key={prod.id} className="flex flex-col justify-between">
-                <div>
-                  <p className="text-xs font-medium text-[#DB2777] dark:text-[#F472B6]">
-                    {prod.subtitle || 'EduSmart Product'}
-                  </p>
-                  <h3 className="mt-1.5 text-lg font-bold font-display text-[#171226] dark:text-white">
-                    {prod.title}
-                  </h3>
-                  <p className="mt-2 text-sm text-[#5C5375] dark:text-[#A99FC4] leading-relaxed">
-                    {prod.description}
-                  </p>
-                </div>
-                <div className="mt-5 pt-4 border-t border-[#F0ECF8] dark:border-[#241D3A] flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => { setEnquirySubmitted(false); setEnquiryOpen(true); }}
-                    className="text-sm font-semibold text-[#6D28D9] dark:text-[#C084FC] hover:underline cursor-pointer"
-                  >
-                    {prod.ctaLabel || 'Request Details'}
-                  </button>
-                  {prod.destinationUrl && (
-                    <a
-                      href={prod.destinationUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${prod.title}`}
-                      className="p-2 text-[#6B6285] dark:text-[#988EB5] hover:text-[#6D28D9]"
+            {products.map((prod, idx) => {
+              const cardTints = ['sky', 'mint', 'rose', 'peach', 'lavender'] as const;
+              const ctaTints = ['lavender', 'peach', 'sky', 'mint', 'butter'] as const;
+              const tint = cardTints[idx % cardTints.length];
+              const ctaTint = ctaTints[idx % ctaTints.length];
+              return (
+                <Card key={prod.id} tint={tint} interactive className="flex flex-col justify-between">
+                  <div>
+                    <p className="text-xs font-semibold opacity-80">
+                      {prod.subtitle || 'EduSmart Product'}
+                    </p>
+                    <h3 className="mt-1.5 text-lg font-bold font-display">
+                      {prod.title}
+                    </h3>
+                    <p className="mt-2 text-sm opacity-90 leading-relaxed">
+                      {prod.description}
+                    </p>
+                  </div>
+                  <div className="mt-5 pt-4 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      tint={ctaTint}
+                      onClick={() => { setEnquirySubmitted(false); setEnquiryOpen(true); }}
                     >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  )}
-                </div>
-              </Card>
-            ))}
+                      {prod.ctaLabel || 'Request Details'}
+                    </Button>
+                    {prod.destinationUrl && (
+                      <a
+                        href={prod.destinationUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open ${prod.title}`}
+                        className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-2xl bg-white/80 dark:bg-black/25 border border-black/10 dark:border-white/15 border-b-[3px] transition-transform hover:-translate-y-0.5"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </a>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>

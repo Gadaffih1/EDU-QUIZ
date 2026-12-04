@@ -423,10 +423,17 @@ function EduQuizzAppShell() {
           </div>
         </button>
 
-        <nav className="mt-6 flex-1 space-y-1" aria-label="Main workspace navigation">
-          {navItems.map((item) => {
+        <nav className="mt-6 flex-1 space-y-2" aria-label="Main workspace navigation">
+          {navItems.map((item, idx) => {
             const Icon = item.icon;
             const active = view === item.id;
+            const activeTints = [
+              'bg-[#EAE0FF] text-[#3B0764] border-[#C4B5FD] border-b-[#8B5CF6] dark:bg-[#3B2173] dark:text-[#F5F3FF] dark:border-[#6D28D9]',
+              'bg-[#E0F2FE] text-[#0C4A6E] border-[#7DD3FC] border-b-[#0EA5E9] dark:bg-[#12334F] dark:text-[#F0F9FF] dark:border-[#245C8A]',
+              'bg-[#DCFCE7] text-[#064E3B] border-[#86EFAC] border-b-[#10B981] dark:bg-[#113D31] dark:text-[#ECFDF5] dark:border-[#1E6B56]',
+              'bg-[#FFF1E0] text-[#7C2D12] border-[#FDBA74] border-b-[#F59E0B] dark:bg-[#3D2414] dark:text-[#FFF7ED] dark:border-[#7D4722]',
+              'bg-[#FFE4EE] text-[#831843] border-[#F9A8D4] border-b-[#EC4899] dark:bg-[#47162A] dark:text-[#FFF1F2] dark:border-[#8C2D55]',
+            ];
             return (
               <button
                 key={item.id}
@@ -435,10 +442,10 @@ function EduQuizzAppShell() {
                   if (item.id === 'creator') setEditingQuiz(null);
                   setView(item.id);
                 }}
-                className={`w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold border border-b-[3px] transition-all duration-150 whitespace-nowrap hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${
                   active
-                    ? 'bg-[#F3EFFB] dark:bg-[#241D3A] text-[#6D28D9] dark:text-[#DDD6FE]'
-                    : 'text-[#52496B] dark:text-[#ADA3C9] hover:bg-[#FAF9FC] dark:hover:bg-[#1C1630]'
+                    ? `${activeTints[idx % activeTints.length]} shadow-[0_6px_14px_-8px_rgba(76,29,149,0.3)]`
+                    : 'bg-[#FAF8FF] dark:bg-[#1A152C] border-[#E6DDF7] dark:border-[#2C2447] border-b-[#D4C7EF] dark:border-b-[#0B0816] text-[#3C3357] dark:text-[#CFC7E6] hover:bg-[#F3EEFF] dark:hover:bg-[#231B3C]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -454,7 +461,7 @@ function EduQuizzAppShell() {
               type="button"
               onClick={handleToggleTheme}
               aria-label="Toggle color theme"
-              className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F3EFFB] dark:bg-[#241D3A] text-xs font-medium text-[#4C1D95] dark:text-[#DDD6FE] cursor-pointer"
+              className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#5C4104] dark:bg-[#3A3010] dark:text-[#FEFCE8] border border-[#FDE047] dark:border-[#7A641D] border-b-[3px] border-b-[#EAB308] text-xs font-semibold transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               {theme === 'dark' ? 'Light' : 'Dark'}
@@ -463,7 +470,7 @@ function EduQuizzAppShell() {
               type="button"
               onClick={handleToggleSound}
               aria-label="Toggle sound effects"
-              className="min-h-[38px] min-w-[40px] inline-flex items-center justify-center rounded-xl bg-[#F3EFFB] dark:bg-[#241D3A] text-[#4C1D95] dark:text-[#DDD6FE] cursor-pointer"
+              className="min-h-[38px] min-w-[42px] inline-flex items-center justify-center rounded-2xl bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[3px] border-b-[#0EA5E9] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
             >
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
@@ -482,7 +489,7 @@ function EduQuizzAppShell() {
               type="button"
               onClick={() => void handleSignOut()}
               aria-label="Sign out"
-              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#5C5375] dark:text-[#A99FC4] hover:bg-[#FEF2F2] hover:text-[#DC2626] dark:hover:bg-[#3B1220] cursor-pointer"
+              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl bg-[#FFE4EE] hover:bg-[#FFD0E2] text-[#831843] dark:bg-[#47162A] dark:text-[#FFF1F2] border border-[#F9A8D4] dark:border-[#8C2D55] border-b-[3px] border-b-[#EC4899] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
