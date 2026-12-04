@@ -1,4 +1,6 @@
-import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+import mysql from 'mysql2/promise';
+import pg, { type QueryResultRow } from 'pg';
+import { POSTGRES_SCHEMA_STATEMENTS } from './postgresSchema.ts';
 import type {
   AiQuotaRecord,
   Assignment,
@@ -30,8 +32,8 @@ export interface QuizVersionRecord {
 }
 
 export interface TalkSasaDbStatus {
-  provider: 'TalkSasa MySQL';
-  mode: 'talksasa_mysql' | 'preview_memory_awaiting_talksasa_env';
+  provider: 'PostgreSQL';
+  mode: 'postgresql' | 'preview_memory_awaiting_talksasa_env';
   connected: boolean;
   hostConfigured: boolean;
   databaseName: string;
@@ -428,7 +430,7 @@ const SEED_PROMO_MEDIA: PromoMediaItem[] = [
   },
 ];
 
-// In-memory store strictly for local AI Studio preview before TalkSasa MySQL env secrets are attached
+// In-memory store strictly for local preview before database secrets are attached
 const mem = {
   config: { ...DEFAULT_CONFIG } as PlatformConfig,
   users: new Map<string, StoredUserRecord>(),
@@ -446,9 +448,9 @@ const mem = {
   auditLogs: [] as AuditLogEntry[],
 };
 
-let pool: Pool | null = null;
+let pool: pg.Pool | null = null;
 let dbStatus: TalkSasaDbStatus = {
-  provider: 'TalkSasa MySQL',
+  provider: 'PostgreSQL',
   mode: 'preview_memory_awaiting_talksasa_env',
   connected: false,
   hostConfigured: false,
@@ -471,7 +473,7 @@ function toIso(val: unknown): string {
   return new Date().toISOString();
 }
 
-function mapUserRow(r: RowDataPacket): StoredUserRecord {
+function mapUserRow(r: QueryResultRow): StoredUserRecord {
   return {
     uid: String(r.uid),
     displayName: String(r.display_name),
@@ -554,113 +556,102 @@ function seedMemoryDefaults() {
 }
 
 /**
- * Initializes the TalkSasa MySQL/MariaDB connection pool, applies idempotent schema DDL,
+ * Initializes the PostgreSQL connection pool, applies idempotent schema DDL,
  * and seeds all baseline settings, Super Admin shell, CBC curriculum, and promotional items.
  */
 export async function initAndSeedTalkSasaDb(): Promise<TalkSasaDbStatus> {
-  const host = (process.env.TALKSASA_DB_HOST || '').trim();
-  const port = Number(process.env.TALKSASA_DB_PORT || 3306);
-  const database = (process.env.TALKSASA_DB_NAME || '').trim();
-  const user = (process.env.TALKSASA_DB_USER || '').trim();
-  const password = process.env.TALKSASA_DB_PASSWORD || '';
-  const useSsl = String(process.env.TALKSASA_DB_SSL || '').toLowerCase() === 'true';
-
-  const isProd = process.env.NODE_ENV === 'production';
-
-  if (!host || !database || !user) {
-    if (isProd) {
-      throw new Error(
-        'TalkSasa MySQL database credentials are required in production. Configure TALKSASA_DB_HOST, TALKSASA_DB_NAME, TALKSASA_DB_USER, and TALKSASA_DB_PASSWORD.'
-      );
+  const connectionString = (process.env.DATABASE_URL || '').trim();
+  if (!connectionString) {
+    if (process.env.NODE_ENV === 'production' || process.env.TALKSASA_DB_HOST) {
+      throw new Error('PostgreSQL DATABASE_URL is required. MySQL TALKSASA_DB_* settings are no longer supported for the live database.');
     }
     seedMemoryDefaults();
     dbStatus = {
-      provider: 'TalkSasa MySQL',
+      provider: 'PostgreSQL',
       mode: 'preview_memory_awaiting_talksasa_env',
       connected: false,
       hostConfigured: false,
-      databaseName: database || '(set TALKSASA_DB_NAME)',
+      databaseName: '(set DATABASE_URL)',
       seeded: true,
     };
-    console.log('[TalkSasa DB] TALKSASA_DB_HOST not set in dev preview; running seeded preview store until TalkSasa MySQL credentials are configured.');
+    console.log('[Database] DATABASE_URL not set; running seeded in-memory preview store.');
     return dbStatus;
   }
 
-  pool = mysql.createPool({
-    host,
-    port,
-    database,
-    user,
-    password,
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0,
-    charset: 'utf8mb4',
-    ...(useSsl ? { ssl: { rejectUnauthorized: true } } : {}),
-  });
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL.');
+  }
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname.slice(1)) {
+    throw new Error('DATABASE_URL must identify a PostgreSQL host and database.');
+  }
+
+  pool = new pg.Pool({ connectionString, max: 10 });
 
   // Verify connectivity and run idempotent schema creation
   await pool.query('SELECT 1');
-  for (const ddl of SCHEMA_STATEMENTS) {
-    await pool.execute(ddl);
+  for (const ddl of POSTGRES_SCHEMA_STATEMENTS) {
+    await pool.query(ddl);
   }
 
   // Idempotent seed: platform_config
-  await pool.execute(
-    `INSERT IGNORE INTO platform_config (id, default_monthly_ai_limit, max_students_per_teacher, max_live_participants, maintenance_mode, updated_by)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+  await pool.query(
+    `INSERT INTO platform_config (id, default_monthly_ai_limit, max_students_per_teacher, max_live_participants, maintenance_mode, updated_by)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
     ['global', DEFAULT_CONFIG.defaultMonthlyAiLimit, DEFAULT_CONFIG.maxStudentsPerTeacher, DEFAULT_CONFIG.maxLiveParticipants, 0, 'talksasa_seed']
   );
 
   // Idempotent seed: Super Admin user record (password hash set via first-run claim or SUPERADMIN_PASSWORD env)
-  await pool.execute(
-    `INSERT IGNORE INTO users (
+  await pool.query(
+    `INSERT INTO users (
       uid, display_name, public_alias, email, password_hash, role, status,
       school, county, grade_focus, avatar_color, active_student_count, xp, level, streak_days,
       sound_enabled, reduced_motion, theme, show_on_leaderboards
-    ) VALUES (?, ?, ?, ?, NULL, 'admin', 'active', 'EduSmart Systems', 'Nairobi', 'Grade 7', '#6D28D9', 0, 0, 1, 0, 1, 0, 'light', 0)`,
+    ) VALUES ($1, $2, $3, $4, NULL, 'admin', 'active', 'EduSmart Systems', 'Nairobi', 'Grade 7', '#6D28D9', 0, 0, 1, 0, 1, 0, 'light', 0) ON CONFLICT DO NOTHING`,
     ['superadmin_talksasa_root', 'EduQuiz Super Administrator', 'SuperAdmin', SUPERADMIN_EMAIL]
   );
 
   // Idempotent seed: CBC curriculum nodes
   for (const n of SEED_CURRICULUM_NODES) {
-    await pool.execute(
-      `INSERT IGNORE INTO curriculum_nodes (id, grade, grade_band, learning_area, strand, sub_strand, learning_outcome, verification_status, source_note, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    await pool.query(
+      `INSERT INTO curriculum_nodes (id, grade, grade_band, learning_area, strand, sub_strand, learning_outcome, verification_status, source_note, updated_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
       [n.id, n.grade, n.gradeBand, n.learningArea, n.strand, n.subStrand, n.learningOutcome, n.verificationStatus, n.sourceNote || '', 'talksasa_seed']
     );
   }
 
   // Idempotent seed: EduSmart promotional media
   for (const p of SEED_PROMO_MEDIA) {
-    await pool.execute(
-      `INSERT IGNORE INTO promo_media (id, type, title, subtitle, description, media_url, destination_url, cta_label, display_order, active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    await pool.query(
+      `INSERT INTO promo_media (id, type, title, subtitle, description, media_url, destination_url, cta_label, display_order, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
       [p.id, p.type, p.title, p.subtitle || '', p.description, p.mediaUrl || '', p.destinationUrl || '', p.ctaLabel || '', p.order, p.active ? 1 : 0]
     );
   }
 
   // Idempotent seed: initial audit entry
-  await pool.execute(
-    `INSERT IGNORE INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  await pool.query(
+    `INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
     ['log_talksasa_seed_init', 'superadmin_talksasa_root', SUPERADMIN_EMAIL, 'TALKSASA_DB_INITIALIZED', 'platformConfig', 'global', 'Initialized and seeded EduQuiz schema and settings on TalkSasa hosting database.']
   );
 
   dbStatus = {
-    provider: 'TalkSasa MySQL',
-    mode: 'talksasa_mysql',
+    provider: 'PostgreSQL',
+    mode: 'postgresql',
     connected: true,
     hostConfigured: true,
-    databaseName: database,
+    databaseName: url.pathname.slice(1),
     seeded: true,
   };
-  console.log(`[TalkSasa DB] Connected and seeded TalkSasa MySQL database "${database}" on ${host}:${port}.`);
+  console.log('[Database] Connected and seeded PostgreSQL database.');
   return dbStatus;
 }
 
 // ============================================================================
-// REPOSITORY OPERATIONS (STRICTLY PARAMETERIZED MYSQL QUERIES)
+// REPOSITORY OPERATIONS (STRICTLY PARAMETERIZED POSTGRESQL QUERIES)
 // ============================================================================
 
 export async function dbFindUserByEmail(email: string): Promise<StoredUserRecord | null> {
@@ -671,7 +662,7 @@ export async function dbFindUserByEmail(email: string): Promise<StoredUserRecord
     }
     return null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [clean]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1', [clean]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
 }
 
@@ -680,7 +671,7 @@ export async function dbFindUserByUid(uid: string): Promise<StoredUserRecord | n
     const u = mem.users.get(uid);
     return u ? { ...u } : null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE uid = ? LIMIT 1', [uid]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM users WHERE uid = $1 LIMIT 1', [uid]);
   return rows.length > 0 ? mapUserRow(rows[0]) : null;
 }
 
@@ -691,12 +682,12 @@ export async function dbCreateUser(user: StoredUserRecord): Promise<StoredUserRe
     mem.users.set(record.uid, record);
     return { ...record };
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO users (
       uid, display_name, public_alias, email, password_hash, role, status,
       school, county, grade_focus, avatar_color, active_student_count, xp, level, streak_days,
       sound_enabled, reduced_motion, theme, show_on_leaderboards
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     [
       record.uid,
       record.displayName,
@@ -731,7 +722,7 @@ export async function dbUpdateUserPasswordHash(uid: string, passwordHash: string
     }
     return;
   }
-  await pool.execute('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?', [
+  await pool.query('UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE uid = $2', [
     passwordHash,
     uid,
   ]);
@@ -770,12 +761,12 @@ export async function dbUpdateUserPreferences(
     return stripPasswordHash(merged);
   }
 
-  await pool.execute(
+  await pool.query(
     `UPDATE users SET
-      display_name = ?, public_alias = ?, school = ?, county = ?, grade_focus = ?,
-      avatar_color = ?, sound_enabled = ?, reduced_motion = ?, theme = ?, show_on_leaderboards = ?,
+      display_name = $1, public_alias = $2, school = $3, county = $4, grade_focus = $5,
+      avatar_color = $6, sound_enabled = $7, reduced_motion = $8, theme = $9, show_on_leaderboards = $10,
       updated_at = CURRENT_TIMESTAMP
-     WHERE uid = ?`,
+     WHERE uid = $11`,
     [
       merged.displayName,
       merged.publicAlias || '',
@@ -797,7 +788,7 @@ export async function dbListAllUsers(): Promise<UserProfile[]> {
   if (!pool) {
     return Array.from(mem.users.values()).map(stripPasswordHash);
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users ORDER BY created_at DESC');
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM users ORDER BY created_at DESC');
   return rows.map((r) => stripPasswordHash(mapUserRow(r)));
 }
 
@@ -819,7 +810,7 @@ export async function dbAdminUpdateUserRoleOrStatus(
     return stripPasswordHash(existing);
   }
 
-  await pool.execute('UPDATE users SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?', [
+  await pool.query('UPDATE users SET role = $1, status = $2, updated_at = CURRENT_TIMESTAMP WHERE uid = $3', [
     nextRole,
     nextStatus,
     targetUid,
@@ -841,8 +832,8 @@ export async function dbUpdateStudentProgress(uid: string, xpDelta: number): Pro
     mem.users.set(uid, existing);
     return;
   }
-  await pool.execute(
-    'UPDATE users SET xp = ?, level = ?, streak_days = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?',
+  await pool.query(
+    'UPDATE users SET xp = $1, level = $2, streak_days = $3, updated_at = CURRENT_TIMESTAMP WHERE uid = $4',
     [nextXp, nextLevel, nextStreak, uid]
   );
 }
@@ -866,9 +857,9 @@ export async function dbWriteAuditLog(entry: AuditLogEntry): Promise<void> {
     if (mem.auditLogs.length > 500) mem.auditLogs.length = 500;
     return;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [safe.id, safe.actorId, safe.actorEmail, safe.action, safe.targetType, safe.targetId, safe.summary]
   );
 }
@@ -877,7 +868,7 @@ export async function dbListAuditLogs(): Promise<AuditLogEntry[]> {
   if (!pool) {
     return [...mem.auditLogs];
   }
-  const [rows] = await pool.execute<RowDataPacket[]>(
+  const { rows } = await pool.query<QueryResultRow>(
     'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200'
   );
   return rows.map((r) => ({
@@ -898,7 +889,7 @@ export async function dbGetPlatformConfig(): Promise<PlatformConfig> {
   if (!pool) {
     return { ...mem.config };
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM platform_config WHERE id = ? LIMIT 1', ['global']);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM platform_config WHERE id = $1 LIMIT 1', ['global']);
   if (rows.length === 0) return { ...DEFAULT_CONFIG };
   const r = rows[0];
   return {
@@ -924,15 +915,15 @@ export async function dbSavePlatformConfig(config: PlatformConfig, actorUid: str
     mem.config = safe;
     return safe;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO platform_config (id, default_monthly_ai_limit, max_students_per_teacher, max_live_participants, maintenance_mode, updated_by)
-     VALUES ('global', ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       default_monthly_ai_limit = VALUES(default_monthly_ai_limit),
-       max_students_per_teacher = VALUES(max_students_per_teacher),
-       max_live_participants = VALUES(max_live_participants),
-       maintenance_mode = VALUES(maintenance_mode),
-       updated_by = VALUES(updated_by)`,
+     VALUES ('global', $1, $2, $3, $4, $5)
+     ON CONFLICT (id) DO UPDATE SET
+       default_monthly_ai_limit = EXCLUDED.default_monthly_ai_limit,
+       max_students_per_teacher = EXCLUDED.max_students_per_teacher,
+       max_live_participants = EXCLUDED.max_live_participants,
+       maintenance_mode = EXCLUDED.maintenance_mode,
+       updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
     [safe.defaultMonthlyAiLimit, safe.maxStudentsPerTeacher, safe.maxLiveParticipants, safe.maintenanceMode ? 1 : 0, actorUid]
   );
   return safe;
@@ -940,7 +931,7 @@ export async function dbSavePlatformConfig(config: PlatformConfig, actorUid: str
 
 // --- Classes & Memberships (Strict 50 Active Learners / Teacher Cap) ---
 
-function mapClassRow(r: RowDataPacket): TeacherClass {
+function mapClassRow(r: QueryResultRow): TeacherClass {
   return {
     id: String(r.id),
     teacherId: String(r.teacher_id),
@@ -957,7 +948,7 @@ function mapClassRow(r: RowDataPacket): TeacherClass {
   };
 }
 
-function mapMembershipRow(r: RowDataPacket): ClassMembership {
+function mapMembershipRow(r: QueryResultRow): ClassMembership {
   return {
     id: String(r.id),
     classId: String(r.class_id),
@@ -976,10 +967,10 @@ export async function dbListClasses(user: UserProfile): Promise<TeacherClass[]> 
     const list = Array.from(mem.classes.values());
     return user.role === 'admin' ? list : list.filter((c) => c.teacherId === user.uid);
   }
-  const [rows] =
+  const { rows } =
     user.role === 'admin'
-      ? await pool.execute<RowDataPacket[]>('SELECT * FROM classes ORDER BY created_at DESC')
-      : await pool.execute<RowDataPacket[]>('SELECT * FROM classes WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid]);
+      ? await pool.query<QueryResultRow>('SELECT * FROM classes ORDER BY created_at DESC')
+      : await pool.query<QueryResultRow>('SELECT * FROM classes WHERE teacher_id = $1 ORDER BY created_at DESC', [user.uid]);
   return rows.map(mapClassRow);
 }
 
@@ -988,7 +979,7 @@ export async function dbGetClassById(classId: string): Promise<TeacherClass | nu
     const c = mem.classes.get(classId);
     return c ? { ...c } : null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM classes WHERE id = ? LIMIT 1', [classId]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM classes WHERE id = $1 LIMIT 1', [classId]);
   return rows.length > 0 ? mapClassRow(rows[0]) : null;
 }
 
@@ -1000,8 +991,8 @@ export async function dbGetClassByInviteCode(code: string): Promise<TeacherClass
     }
     return null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>(
-    'SELECT * FROM classes WHERE UPPER(invite_code) = ? AND archived = 0 LIMIT 1',
+  const { rows } = await pool.query<QueryResultRow>(
+    'SELECT * FROM classes WHERE UPPER(invite_code) = $1 AND archived = 0 LIMIT 1',
     [clean]
   );
   return rows.length > 0 ? mapClassRow(rows[0]) : null;
@@ -1013,9 +1004,9 @@ export async function dbCreateClass(cls: TeacherClass): Promise<TeacherClass> {
     mem.classes.set(record.id, record);
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO classes (id, teacher_id, teacher_name, name, grade, learning_area, invite_code, active_count, competitions_enabled, show_rankings, archived)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       record.id,
       record.teacherId,
@@ -1052,9 +1043,9 @@ export async function dbUpdateClass(
     mem.classes.set(classId, merged);
     return merged;
   }
-  await pool.execute(
-    `UPDATE classes SET name = ?, grade = ?, learning_area = ?, competitions_enabled = ?, show_rankings = ?, archived = ?, updated_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
+  await pool.query(
+    `UPDATE classes SET name = $1, grade = $2, learning_area = $3, competitions_enabled = $4, show_rankings = $5, archived = $6, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $7`,
     [merged.name, merged.grade, merged.learningArea, merged.competitionsEnabled ? 1 : 0, merged.showRankings ? 1 : 0, merged.archived ? 1 : 0, classId]
   );
   return merged;
@@ -1067,12 +1058,12 @@ export async function dbListMemberships(user: UserProfile): Promise<ClassMembers
     if (user.role === 'student') return list.filter((m) => m.studentId === user.uid);
     return list.filter((m) => m.teacherId === user.uid);
   }
-  const [rows] =
+  const { rows } =
     user.role === 'admin'
-      ? await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships ORDER BY created_at DESC')
+      ? await pool.query<QueryResultRow>('SELECT * FROM class_memberships ORDER BY created_at DESC')
       : user.role === 'student'
-        ? await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE student_id = ? ORDER BY created_at DESC', [user.uid])
-        : await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid]);
+        ? await pool.query<QueryResultRow>('SELECT * FROM class_memberships WHERE student_id = $1 ORDER BY created_at DESC', [user.uid])
+        : await pool.query<QueryResultRow>('SELECT * FROM class_memberships WHERE teacher_id = $1 ORDER BY created_at DESC', [user.uid]);
   return rows.map(mapMembershipRow);
 }
 
@@ -1092,16 +1083,16 @@ async function recountTeacherAndClassActive(teacherId: string, classId: string):
     if (cls) cls.activeCount = classActive;
     return;
   }
-  const [[tRow]] = await pool.execute<RowDataPacket[]>(
-    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = ? AND status = 'active'",
+  const { rows: [tRow] } = await pool.query<QueryResultRow>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = $1 AND status = 'active'",
     [teacherId]
   );
-  const [[cRow]] = await pool.execute<RowDataPacket[]>(
-    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE class_id = ? AND status = 'active'",
+  const { rows: [cRow] } = await pool.query<QueryResultRow>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE class_id = $1 AND status = 'active'",
     [classId]
   );
-  await pool.execute('UPDATE users SET active_student_count = ? WHERE uid = ?', [Number(tRow?.cnt || 0), teacherId]);
-  await pool.execute('UPDATE classes SET active_count = ? WHERE id = ?', [Number(cRow?.cnt || 0), classId]);
+  await pool.query('UPDATE users SET active_student_count = $1, updated_at = CURRENT_TIMESTAMP WHERE uid = $2', [Number(tRow?.cnt || 0), teacherId]);
+  await pool.query('UPDATE classes SET active_count = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [Number(cRow?.cnt || 0), classId]);
 }
 
 export async function dbCountTeacherActiveStudents(teacherId: string): Promise<number> {
@@ -1112,8 +1103,8 @@ export async function dbCountTeacherActiveStudents(teacherId: string): Promise<n
     }
     return count;
   }
-  const [[row]] = await pool.execute<RowDataPacket[]>(
-    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = ? AND status = 'active'",
+  const { rows: [row] } = await pool.query<QueryResultRow>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = $1 AND status = 'active'",
     [teacherId]
   );
   return Number(row?.cnt || 0);
@@ -1126,10 +1117,10 @@ export async function dbAddMembership(membership: ClassMembership): Promise<Clas
     await recountTeacherAndClassActive(record.teacherId, record.classId);
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO class_memberships (id, class_id, teacher_id, student_id, student_name, grade, learning_area, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE status = VALUES(status), student_name = VALUES(student_name), updated_at = CURRENT_TIMESTAMP`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, student_name = EXCLUDED.student_name, updated_at = CURRENT_TIMESTAMP`,
     [record.id, record.classId, record.teacherId, record.studentId, record.studentName, record.grade, record.learningArea, record.status]
   );
   await recountTeacherAndClassActive(record.teacherId, record.classId);
@@ -1141,7 +1132,7 @@ export async function dbGetMembershipById(id: string): Promise<ClassMembership |
     const m = mem.memberships.get(id);
     return m ? { ...m } : null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE id = ? LIMIT 1', [id]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM class_memberships WHERE id = $1 LIMIT 1', [id]);
   return rows.length > 0 ? mapMembershipRow(rows[0]) : null;
 }
 
@@ -1157,7 +1148,7 @@ export async function dbUpdateMembershipStatus(
     await recountTeacherAndClassActive(existing.teacherId, existing.classId);
     return existing;
   }
-  await pool.execute('UPDATE class_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [nextStatus, id]);
+  await pool.query('UPDATE class_memberships SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [nextStatus, id]);
   await recountTeacherAndClassActive(existing.teacherId, existing.classId);
   return { ...existing, status: nextStatus };
 }
@@ -1168,7 +1159,7 @@ export async function dbListCurriculumNodes(): Promise<CurriculumNode[]> {
   if (!pool) {
     return Array.from(mem.curriculum.values());
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM curriculum_nodes ORDER BY grade, learning_area');
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM curriculum_nodes ORDER BY grade, learning_area');
   return rows.map((r) => ({
     id: String(r.id),
     grade: String(r.grade),
@@ -1190,13 +1181,13 @@ export async function dbSaveCurriculumNode(node: CurriculumNode): Promise<Curric
     mem.curriculum.set(record.id, record);
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO curriculum_nodes (id, grade, grade_band, learning_area, strand, sub_strand, learning_outcome, verification_status, source_note, updated_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       grade = VALUES(grade), grade_band = VALUES(grade_band), learning_area = VALUES(learning_area),
-       strand = VALUES(strand), sub_strand = VALUES(sub_strand), learning_outcome = VALUES(learning_outcome),
-       verification_status = VALUES(verification_status), source_note = VALUES(source_note), updated_by = VALUES(updated_by)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (id) DO UPDATE SET
+       grade = EXCLUDED.grade, grade_band = EXCLUDED.grade_band, learning_area = EXCLUDED.learning_area,
+       strand = EXCLUDED.strand, sub_strand = EXCLUDED.sub_strand, learning_outcome = EXCLUDED.learning_outcome,
+       verification_status = EXCLUDED.verification_status, source_note = EXCLUDED.source_note, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
     [
       record.id,
       record.grade,
@@ -1215,7 +1206,7 @@ export async function dbSaveCurriculumNode(node: CurriculumNode): Promise<Curric
 
 // --- Quizzes & Versions ---
 
-function mapQuizRow(r: RowDataPacket): Quiz {
+function mapQuizRow(r: QueryResultRow): Quiz {
   return {
     id: String(r.id),
     ownerId: String(r.owner_id),
@@ -1249,7 +1240,7 @@ export async function dbGetQuizById(id: string): Promise<Quiz | null> {
     const q = mem.quizzes.get(id);
     return q ? { ...q } : null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM quizzes WHERE id = ? LIMIT 1', [id]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM quizzes WHERE id = $1 LIMIT 1', [id]);
   return rows.length > 0 ? mapQuizRow(rows[0]) : null;
 }
 
@@ -1257,7 +1248,7 @@ export async function dbListPrivateQuizzes(ownerId: string): Promise<Quiz[]> {
   if (!pool) {
     return Array.from(mem.quizzes.values()).filter((q) => q.ownerId === ownerId);
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC', [ownerId]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM quizzes WHERE owner_id = $1 ORDER BY updated_at DESC', [ownerId]);
   return rows.map(mapQuizRow);
 }
 
@@ -1265,7 +1256,7 @@ export async function dbListApprovedSharedQuizzes(): Promise<Quiz[]> {
   if (!pool) {
     return Array.from(mem.quizzes.values()).filter((q) => q.libraryScope === 'shared' && q.moderationStatus === 'approved');
   }
-  const [rows] = await pool.execute<RowDataPacket[]>(
+  const { rows } = await pool.query<QueryResultRow>(
     "SELECT * FROM quizzes WHERE library_scope = 'shared' AND moderation_status = 'approved' ORDER BY updated_at DESC"
   );
   return rows.map(mapQuizRow);
@@ -1275,7 +1266,7 @@ export async function dbListPendingReviewQuizzes(): Promise<Quiz[]> {
   if (!pool) {
     return Array.from(mem.quizzes.values()).filter((q) => q.moderationStatus === 'pending_review');
   }
-  const [rows] = await pool.execute<RowDataPacket[]>(
+  const { rows } = await pool.query<QueryResultRow>(
     "SELECT * FROM quizzes WHERE moderation_status = 'pending_review' ORDER BY updated_at DESC"
   );
   return rows.map(mapQuizRow);
@@ -1298,18 +1289,18 @@ export async function dbSaveQuizWithVersion(quiz: Quiz): Promise<Quiz> {
     });
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO quizzes (
       id, owner_id, owner_name, title, description, grade, grade_band, learning_area, strand, sub_strand,
       learning_outcome, difficulty, language, library_scope, moderation_status, review_notes, reviewed_by,
       version, ai_generated, question_count, questions_json, is_sample_preview
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON DUPLICATE KEY UPDATE
-      title = VALUES(title), description = VALUES(description), grade = VALUES(grade), grade_band = VALUES(grade_band),
-      learning_area = VALUES(learning_area), strand = VALUES(strand), sub_strand = VALUES(sub_strand),
-      learning_outcome = VALUES(learning_outcome), difficulty = VALUES(difficulty), language = VALUES(language),
-      library_scope = VALUES(library_scope), moderation_status = VALUES(moderation_status),
-      version = VALUES(version), question_count = VALUES(question_count), questions_json = VALUES(questions_json)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+    ON CONFLICT (id) DO UPDATE SET
+      title = EXCLUDED.title, description = EXCLUDED.description, grade = EXCLUDED.grade, grade_band = EXCLUDED.grade_band,
+      learning_area = EXCLUDED.learning_area, strand = EXCLUDED.strand, sub_strand = EXCLUDED.sub_strand,
+      learning_outcome = EXCLUDED.learning_outcome, difficulty = EXCLUDED.difficulty, language = EXCLUDED.language,
+      library_scope = EXCLUDED.library_scope, moderation_status = EXCLUDED.moderation_status,
+      version = EXCLUDED.version, question_count = EXCLUDED.question_count, questions_json = EXCLUDED.questions_json, updated_at = CURRENT_TIMESTAMP`,
     [
       record.id,
       record.ownerId,
@@ -1335,10 +1326,10 @@ export async function dbSaveQuizWithVersion(quiz: Quiz): Promise<Quiz> {
       record.isSamplePreview ? 1 : 0,
     ]
   );
-  await pool.execute(
+  await pool.query(
     `INSERT INTO quiz_versions (id, quiz_id, owner_id, version, title, questions_json)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE title = VALUES(title), questions_json = VALUES(questions_json)`,
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, questions_json = EXCLUDED.questions_json`,
     [versionId, record.id, record.ownerId, record.version, record.title, JSON.stringify(record.questions)]
   );
   return record;
@@ -1362,9 +1353,9 @@ export async function dbModerateQuiz(
     }
     return;
   }
-  await pool.execute(
-    `UPDATE quizzes SET moderation_status = ?, review_notes = ?, reviewed_by = ?, library_scope = ?, updated_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
+  await pool.query(
+    `UPDATE quizzes SET moderation_status = $1, review_notes = $2, reviewed_by = $3, library_scope = $4, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $5`,
     [decision, reviewNotes, reviewerUid, nextScope, quizId]
   );
 }
@@ -1374,12 +1365,12 @@ export async function dbDeleteQuiz(quizId: string): Promise<void> {
     mem.quizzes.delete(quizId);
     return;
   }
-  await pool.execute('DELETE FROM quizzes WHERE id = ?', [quizId]);
+  await pool.query('DELETE FROM quizzes WHERE id = $1', [quizId]);
 }
 
 // --- Assignments, Attempts & Badges ---
 
-function mapAssignmentRow(r: RowDataPacket): Assignment {
+function mapAssignmentRow(r: QueryResultRow): Assignment {
   return {
     id: String(r.id),
     teacherId: String(r.teacher_id),
@@ -1414,12 +1405,12 @@ export async function dbCreateAssignment(assignment: Assignment): Promise<Assign
     mem.assignments.set(record.id, record);
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO assignments (
       id, teacher_id, teacher_name, class_id, class_name, assigned_student_ids_json, quiz_id, quiz_version,
       title, instructions, mode, grade, learning_area, open_date, due_date, time_limit_minutes, max_attempts,
       randomize_questions, randomize_answers, allow_review, student_questions_json, encrypted_answer_key, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
     [
       record.id,
       record.teacherId,
@@ -1456,16 +1447,16 @@ export async function dbListAssignments(user: UserProfile): Promise<Assignment[]
     if (user.role === 'teacher' || user.role === 'reviewer') return all.filter((a) => a.teacherId === user.uid);
     return all.filter((a) => a.status === 'active' || a.status === 'closed');
   }
-  const [rows] =
+  const { rows } =
     user.role === 'admin'
-      ? await pool.execute<RowDataPacket[]>('SELECT * FROM assignments ORDER BY created_at DESC')
+      ? await pool.query<QueryResultRow>('SELECT * FROM assignments ORDER BY created_at DESC')
       : user.role === 'teacher' || user.role === 'reviewer'
-        ? await pool.execute<RowDataPacket[]>('SELECT * FROM assignments WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid])
-        : await pool.execute<RowDataPacket[]>("SELECT * FROM assignments WHERE status IN ('active', 'closed') ORDER BY created_at DESC");
+        ? await pool.query<QueryResultRow>('SELECT * FROM assignments WHERE teacher_id = $1 ORDER BY created_at DESC', [user.uid])
+        : await pool.query<QueryResultRow>("SELECT * FROM assignments WHERE status IN ('active', 'closed') ORDER BY created_at DESC");
   return rows.map(mapAssignmentRow);
 }
 
-function mapAttemptRow(r: RowDataPacket): AttemptRecord {
+function mapAttemptRow(r: QueryResultRow): AttemptRecord {
   return {
     id: String(r.id),
     assignmentId: String(r.assignment_id),
@@ -1497,12 +1488,12 @@ export async function dbCreateAttempt(attempt: AttemptRecord): Promise<AttemptRe
     mem.attempts.set(record.id, record);
     return record;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO attempts (
       id, assignment_id, teacher_id, student_id, student_name, class_id, quiz_id, quiz_version,
       learning_area, grade, mode, score, max_score, percentage, correct_count, total_questions,
       xp_awarded, needs_teacher_review, teacher_feedback, responses_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
     [
       record.id,
       record.assignmentId,
@@ -1534,7 +1525,7 @@ export async function dbGetAttemptById(id: string): Promise<AttemptRecord | null
     const a = mem.attempts.get(id);
     return a ? { ...a } : null;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE id = ? LIMIT 1', [id]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM attempts WHERE id = $1 LIMIT 1', [id]);
   return rows.length > 0 ? mapAttemptRow(rows[0]) : null;
 }
 
@@ -1545,12 +1536,12 @@ export async function dbListAttempts(user: UserProfile): Promise<AttemptRecord[]
     if (user.role === 'teacher') return all.filter((a) => a.teacherId === user.uid);
     return all;
   }
-  const [rows] =
+  const { rows } =
     user.role === 'student'
-      ? await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE student_id = ? ORDER BY created_at DESC', [user.uid])
+      ? await pool.query<QueryResultRow>('SELECT * FROM attempts WHERE student_id = $1 ORDER BY created_at DESC', [user.uid])
       : user.role === 'teacher'
-        ? await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid])
-        : await pool.execute<RowDataPacket[]>('SELECT * FROM attempts ORDER BY created_at DESC');
+        ? await pool.query<QueryResultRow>('SELECT * FROM attempts WHERE teacher_id = $1 ORDER BY created_at DESC', [user.uid])
+        : await pool.query<QueryResultRow>('SELECT * FROM attempts ORDER BY created_at DESC');
   return rows.map(mapAttemptRow);
 }
 
@@ -1570,8 +1561,8 @@ export async function dbTeacherReviewAttempt(
     }
     return;
   }
-  await pool.execute(
-    'UPDATE attempts SET score = ?, percentage = ?, needs_teacher_review = 0, teacher_feedback = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+  await pool.query(
+    'UPDATE attempts SET score = $1, percentage = $2, needs_teacher_review = 0, teacher_feedback = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4',
     [score, percentage, teacherFeedback, id]
   );
 }
@@ -1582,8 +1573,8 @@ export async function dbAddBadge(badge: BadgeRecord): Promise<void> {
     mem.badges.set(record.id, record);
     return;
   }
-  await pool.execute(
-    'INSERT INTO badges (id, student_id, title, description, category) VALUES (?, ?, ?, ?, ?)',
+  await pool.query(
+    'INSERT INTO badges (id, student_id, title, description, category) VALUES ($1, $2, $3, $4, $5)',
     [record.id, record.studentId, record.title, record.description, record.category]
   );
 }
@@ -1592,7 +1583,7 @@ export async function dbListBadges(studentId: string): Promise<BadgeRecord[]> {
   if (!pool) {
     return Array.from(mem.badges.values()).filter((b) => b.studentId === studentId);
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM badges WHERE student_id = ? ORDER BY created_at DESC', [studentId]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM badges WHERE student_id = $1 ORDER BY created_at DESC', [studentId]);
   return rows.map((r) => ({
     id: String(r.id),
     studentId: String(r.student_id),
@@ -1611,12 +1602,12 @@ export async function dbSaveLiveSessionRecord(record: LiveSessionSummary): Promi
     mem.liveRecords.set(record.id, { ...record, createdAt });
     return;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO live_session_records (
       id, pin, host_id, host_name, quiz_id, quiz_title, grade, learning_area, mode,
       participant_count, average_accuracy, top_performers_json, ended_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON DUPLICATE KEY UPDATE participant_count = VALUES(participant_count), average_accuracy = VALUES(average_accuracy)`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    ON CONFLICT (id) DO UPDATE SET participant_count = EXCLUDED.participant_count, average_accuracy = EXCLUDED.average_accuracy`,
     [
       record.id,
       record.pin,
@@ -1640,10 +1631,10 @@ export async function dbListLiveSessionRecords(user: UserProfile): Promise<LiveS
     const all = Array.from(mem.liveRecords.values());
     return user.role === 'admin' ? all : all.filter((r) => r.hostId === user.uid);
   }
-  const [rows] =
+  const { rows } =
     user.role === 'admin'
-      ? await pool.execute<RowDataPacket[]>('SELECT * FROM live_session_records ORDER BY created_at DESC')
-      : await pool.execute<RowDataPacket[]>('SELECT * FROM live_session_records WHERE host_id = ? ORDER BY created_at DESC', [user.uid]);
+      ? await pool.query<QueryResultRow>('SELECT * FROM live_session_records ORDER BY created_at DESC')
+      : await pool.query<QueryResultRow>('SELECT * FROM live_session_records WHERE host_id = $1 ORDER BY created_at DESC', [user.uid]);
   return rows.map((r) => ({
     id: String(r.id),
     pin: String(r.pin),
@@ -1670,7 +1661,7 @@ export async function dbGetOrInitAiQuota(userId: string, monthKey: string, defau
     mem.aiQuotas.set(id, fresh);
     return fresh;
   }
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM ai_quotas WHERE id = ? LIMIT 1', [id]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM ai_quotas WHERE id = $1 LIMIT 1', [id]);
   if (rows.length > 0) {
     const r = rows[0];
     return {
@@ -1682,8 +1673,8 @@ export async function dbGetOrInitAiQuota(userId: string, monthKey: string, defau
       updatedAt: toIso(r.updated_at),
     };
   }
-  await pool.execute(
-    'INSERT INTO ai_quotas (id, user_id, month_key, used_count, monthly_limit) VALUES (?, ?, ?, 0, ?)',
+  await pool.query(
+    'INSERT INTO ai_quotas (id, user_id, month_key, used_count, monthly_limit) VALUES ($1, $2, $3, 0, $4)',
     [id, userId, monthKey, defaultLimit]
   );
   return { id, userId, monthKey, usedCount: 0, monthlyLimit: defaultLimit, updatedAt: new Date().toISOString() };
@@ -1697,8 +1688,8 @@ export async function dbIncrementAiQuota(id: string): Promise<AiQuotaRecord | nu
     q.updatedAt = new Date().toISOString();
     return { ...q };
   }
-  await pool.execute('UPDATE ai_quotas SET used_count = used_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM ai_quotas WHERE id = ? LIMIT 1', [id]);
+  await pool.query('UPDATE ai_quotas SET used_count = used_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [id]);
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM ai_quotas WHERE id = $1 LIMIT 1', [id]);
   if (rows.length === 0) return null;
   const r = rows[0];
   return {
@@ -1717,9 +1708,9 @@ export async function dbListPromoMedia(includeInactive = false): Promise<PromoMe
       .filter((p) => includeInactive || p.active)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }
-  const [rows] = includeInactive
-    ? await pool.execute<RowDataPacket[]>('SELECT * FROM promo_media ORDER BY display_order ASC')
-    : await pool.execute<RowDataPacket[]>('SELECT * FROM promo_media WHERE active = 1 ORDER BY display_order ASC');
+  const { rows } = includeInactive
+    ? await pool.query<QueryResultRow>('SELECT * FROM promo_media ORDER BY display_order ASC')
+    : await pool.query<QueryResultRow>('SELECT * FROM promo_media WHERE active = 1 ORDER BY display_order ASC');
   return rows.map((r) => ({
     id: String(r.id),
     type: r.type,
@@ -1741,13 +1732,13 @@ export async function dbSavePromoMedia(item: PromoMediaItem): Promise<PromoMedia
     mem.promoMedia.set(item.id, item);
     return item;
   }
-  await pool.execute(
+  await pool.query(
     `INSERT INTO promo_media (id, type, title, subtitle, description, media_url, destination_url, cta_label, display_order, active, start_date, end_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-       type = VALUES(type), title = VALUES(title), subtitle = VALUES(subtitle), description = VALUES(description),
-       media_url = VALUES(media_url), destination_url = VALUES(destination_url), cta_label = VALUES(cta_label),
-       display_order = VALUES(display_order), active = VALUES(active), start_date = VALUES(start_date), end_date = VALUES(end_date)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     ON CONFLICT (id) DO UPDATE SET
+       type = EXCLUDED.type, title = EXCLUDED.title, subtitle = EXCLUDED.subtitle, description = EXCLUDED.description,
+       media_url = EXCLUDED.media_url, destination_url = EXCLUDED.destination_url, cta_label = EXCLUDED.cta_label,
+       display_order = EXCLUDED.display_order, active = EXCLUDED.active, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date, updated_at = CURRENT_TIMESTAMP`,
     [
       item.id,
       item.type,
@@ -1771,7 +1762,7 @@ export async function dbDeletePromoMedia(id: string): Promise<void> {
     mem.promoMedia.delete(id);
     return;
   }
-  await pool.execute('DELETE FROM promo_media WHERE id = ?', [id]);
+  await pool.query('DELETE FROM promo_media WHERE id = $1', [id]);
 }
 
 // ============================================================================
@@ -1926,8 +1917,8 @@ export async function dbExportMysqlDump(): Promise<{
     ];
 
     for (const spec of tableSpecs) {
-      const colSelect = spec.columns.map((c) => `\`${c}\``).join(', ');
-      const [rows] = await pool.execute<RowDataPacket[]>(`SELECT ${colSelect} FROM \`${spec.name}\``);
+      const colSelect = spec.columns.map((c) => `"${c}"`).join(', ');
+      const { rows } = await pool.query<QueryResultRow>(`SELECT ${colSelect} FROM "${spec.name}"`);
       tableCounts[spec.name] = rows.length;
       const matrix = rows.map((r) =>
         spec.columns.map((c) => (spec.redactColumn === c ? null : r[c]))

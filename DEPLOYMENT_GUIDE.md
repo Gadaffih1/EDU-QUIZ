@@ -2,7 +2,7 @@
 
 **Target Production Domain**: `eduquizz.edusmart.co.ke`  
 **Hosting**: Google Cloud Run (Node.js 22 full-stack container with WebSockets enabled)  
-**Database & Auth**: Cloud Firestore Enterprise Edition + Firebase Authentication
+**Database & Auth**: PostgreSQL for server APIs; Cloud Firestore Enterprise Edition + Firebase Authentication
 
 ## 1. Required Production Environment Variables
 Configure in Cloud Run Secrets / Environment Variables (never commit to Git):
@@ -11,6 +11,20 @@ Configure in Cloud Run Secrets / Environment Variables (never commit to Git):
 - `APP_URL=https://eduquizz.edusmart.co.ke`
 - `GEMINI_API_KEY=<Secret Manager reference>`
 - `EDUQUIZZ_KEY_SECRET=<32+ byte hex secret for AES-256-GCM assignment answer sealing>`
+- `DATABASE_URL=<PostgreSQL connection URL, stored as a secret>`
+
+Use a URL in the form `postgresql://USER:PASSWORD@HOST:5432/DATABASE`, with
+URL-encoded credentials if needed. Configure TLS according to the PostgreSQL
+provider's requirements. Never commit the URL or its password to Git.
+
+The server connects to PostgreSQL and creates/seeds its schema before listening for
+requests. Provision a reachable database and a user with the necessary schema and
+data permissions, then configure these values in the deployment's Environment
+settings and restart or redeploy. Check the startup logs and `/api/health` after
+the restart. Production does not fall back to the in-memory preview store.
+The old `TALKSASA_DB_*` MySQL settings no longer configure the live database.
+Existing MySQL data is not automatically transferred to PostgreSQL; back it up and
+migrate it separately before switching an existing installation.
 
 ## 2. Custom Domain DNS Records (`eduquizz.edusmart.co.ke`)
 In your DNS registrar for `edusmart.co.ke`, create the Cloud Run domain mapping first (`gcloud beta run domain-mappings create --service eduquizz --domain eduquizz.edusmart.co.ke --region europe-west3`), then add the returned records:
@@ -35,6 +49,10 @@ These settings are managed in Firebase, not by the web app. A project administra
 Accounts are created by users through registration or Google sign-in; there are no seeded passwords or pre-created accounts. Google accounts must provide a verified email. Provider enablement, authorized domains, and Firestore rule deployment require Firebase project permissions; deploying the app alone does not enable them.
 
 ## 4. Database Backups & Recovery (Cloud Firestore)
+Configure and verify PostgreSQL backups and recovery with the database provider as
+well; the MySQL-format admin export omits password hashes and is not a complete
+PostgreSQL backup.
+
 1. Enable **Point-in-Time Recovery (PITR)** on the `ai-studio-eduquizz-*` Firestore database.
 2. Schedule automated daily exports to a versioned Cloud Storage bucket (`gs://edusmart-eduquizz-backups`):
    ```bash
@@ -53,3 +71,8 @@ Accounts are created by users through registration or Google sign-in; there are 
 - [ ] `eduquizz.edusmart.co.ke` mapped with active HTTPS certificate and added to Firebase Authorized Domains
 - [ ] Email/Password and Google providers enabled and both sign-in flows verified
 - [ ] Daily Firestore backups verified
+- [ ] PostgreSQL backups and recovery verified
+
+For PostgreSQL integration tests, set `TEST_DATABASE_URL` to a disposable database
+whose user can create and drop schemas, then run
+`node --import tsx --test server/talksasaDb.postgres.test.ts`.

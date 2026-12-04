@@ -2,10 +2,8 @@ import 'dotenv/config';
 import { initAndSeedTalkSasaDb } from './talksasaDb.ts';
 
 async function main() {
-  if (!process.env.TALKSASA_DB_HOST || !process.env.TALKSASA_DB_NAME || !process.env.TALKSASA_DB_USER) {
-    console.error(
-      '[TalkSasa Seed] Missing TALKSASA_DB_HOST, TALKSASA_DB_NAME, or TALKSASA_DB_USER in environment variables.'
-    );
+  if (!process.env.DATABASE_URL) {
+    console.error('[TalkSasa Seed] Missing DATABASE_URL in environment variables.');
     process.exit(1);
   }
 
