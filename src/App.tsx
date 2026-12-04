@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { auth } from './lib/firebase.ts';
+import { checkEmailVerification } from './lib/emailVerification.ts';
 import { setSoundMuted } from './lib/soundEngine.ts';
 import {
   createUserProfile,
@@ -83,6 +84,9 @@ function EduQuizzAppShell({
   onShellStateChange: (state: { isLiveArena: boolean; suppressInstallInvite: boolean }) => void;
 }) {
   const [authReady, setAuthReady] = useState(false);
+  const [authRetry, setAuthRetry] = useState(0);
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [authBootstrapError, setAuthBootstrapError] = useState('');
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [pendingOnboardingUser, setPendingOnboardingUser] = useState<{
     uid: string;
@@ -205,16 +209,31 @@ function EduQuizzAppShell({
 
   // Listen to Firebase Auth state
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
         setUserProfile(null);
         setPendingOnboardingUser(null);
+        setVerificationEmail(null);
+        setAuthBootstrapError('');
         setAuthReady(true);
         return;
       }
 
+      setAuthBootstrapError('');
+      if (!fbUser.emailVerified) {
+        setUserProfile(null);
+        setPendingOnboardingUser(null);
+        setVerificationEmail(fbUser.email || '');
+        setView('auth');
+        setAuthReady(true);
+        return;
+      }
+
+      setVerificationEmail(null);
       try {
         const existing = await getUserProfile(fbUser.uid);
+        if (!active || auth.currentUser?.uid !== fbUser.uid) return;
         if (existing) {
           setUserProfile(existing);
           setPendingOnboardingUser(null);
@@ -252,13 +271,25 @@ function EduQuizzAppShell({
         }
       } catch (err) {
         console.error('[EduQuiz Auth Bootstrap]', err);
+        if (active && auth.currentUser?.uid === fbUser.uid) {
+          setAuthBootstrapError('Unable to load your account. Please retry or sign out and sign in again.');
+          setView('auth');
+        }
       } finally {
-        setAuthReady(true);
+        if (active) setAuthReady(true);
       }
     });
 
-    return () => unsubscribe();
-  }, [initialPin, loadWorkspaceData]);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [initialPin, loadWorkspaceData, authRetry]);
+
+  const handleCheckVerification = async () => {
+    await checkEmailVerification(auth.currentUser);
+    setAuthRetry((value) => value + 1);
+  };
 
   const handleCompleteOnboarding = async (data: {
     displayName: string;
@@ -373,6 +404,11 @@ function EduQuizzAppShell({
         onJoinAsGuest={handleJoinPin}
         pendingOnboardingUser={pendingOnboardingUser}
         onCompleteOnboarding={handleCompleteOnboarding}
+        verificationEmail={verificationEmail}
+        onCheckVerification={handleCheckVerification}
+        bootstrapError={authBootstrapError}
+        onRetryBootstrap={() => setAuthRetry((value) => value + 1)}
+        onSignOut={handleSignOut}
       />
     );
   }
