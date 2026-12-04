@@ -23,9 +23,16 @@ In your DNS registrar for `edusmart.co.ke`, create the Cloud Run domain mapping 
 > **Important**: Cloud Run automatically provisions a managed Let's Encrypt/Google Trust Services TLS certificate once DNS propagation completes. Enable **Session Affinity** and minimum timeout (`3600s`) on Cloud Run for stable Live Quiz Arena WebSocket connections.
 
 ## 3. Firebase Authentication Configuration
-1. Open Firebase Console -> Authentication -> Settings -> **Authorized domains**.
-2. Add `eduquizz.edusmart.co.ke`.
-3. Confirm Google Sign-In is enabled (and optionally enable Email/Password if password registration is desired alongside Google Sign-In).
+These settings are managed in Firebase, not by the web app. A project administrator must configure the project in `firebase-applet-config.json`:
+
+1. In Firebase Console, select the project and open **Authentication -> Sign-in method**.
+2. Enable **Email/Password** (the password option, not just email-link sign-in).
+3. Enable **Google**, configure the required project support email, and save.
+4. Under **Authentication -> Settings -> Authorized domains**, add `eduquizz.edusmart.co.ke` and the exact hostnames used for any other deployed or preview environments. Do not include protocols or paths.
+5. Verify the app's `authDomain` in `firebase-applet-config.json` is the project's configured Firebase Auth domain and deploy the Firestore rules to its named database.
+6. Test registration with a real email address: open the verification link, return to the app, and select **I have verified my email** before completing the profile. Test an existing email/password account and a Google account on each authorized hostname.
+
+Accounts are created by users through registration or Google sign-in; there are no seeded passwords or pre-created accounts. Google accounts must provide a verified email. Provider enablement, authorized domains, and Firestore rule deployment require Firebase project permissions; deploying the app alone does not enable them.
 
 ## 4. Database Backups & Recovery (Cloud Firestore)
 1. Enable **Point-in-Time Recovery (PITR)** on the `ai-studio-eduquizz-*` Firestore database.
@@ -44,4 +51,5 @@ In your DNS registrar for `edusmart.co.ke`, create the Cloud Run domain mapping 
 - [ ] 50-participant WebSocket concurrency test passes (`npx tsx scripts/test-live-arena.ts`)
 - [ ] `EDUQUIZZ_KEY_SECRET` and `GEMINI_API_KEY` stored in Cloud Secret Manager
 - [ ] `eduquizz.edusmart.co.ke` mapped with active HTTPS certificate and added to Firebase Authorized Domains
+- [ ] Email/Password and Google providers enabled and both sign-in flows verified
 - [ ] Daily Firestore backups verified

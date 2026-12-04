@@ -17,6 +17,11 @@ export function AuthPage({
   onJoinAsGuest,
   pendingOnboardingUser,
   onCompleteOnboarding,
+  verificationEmail,
+  onCheckVerification,
+  bootstrapError,
+  onRetryBootstrap,
+  onSignOut,
 }: {
   onBack: () => void;
   onJoinAsGuest: (pin: string) => void;
@@ -28,6 +33,11 @@ export function AuthPage({
     county: string;
     gradeFocus: string;
   }) => Promise<void>;
+  verificationEmail: string | null;
+  onCheckVerification: () => Promise<void>;
+  bootstrapError: string;
+  onRetryBootstrap: () => void;
+  onSignOut: () => Promise<void>;
 }) {
   const [tab, setTab] = useState<'signin' | 'register' | 'reset'>('signin');
   const [role, setRole] = useState<'teacher' | 'student'>('teacher');
@@ -49,8 +59,15 @@ export function AuthPage({
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      setError(msg.replace('Firebase: ', ''));
+      const code = typeof err === 'object' && err !== null && 'code' in err ? err.code : '';
+      if (code === 'auth/operation-not-allowed') {
+        setError('Google sign-in is not enabled for this Firebase project. Contact the platform administrator.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError('Google sign-in is not configured for this website address. Contact the platform administrator.');
+      } else {
+        const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+        setError(msg.replace('Firebase: ', ''));
+      }
     } finally {
       setBusy(false);
     }
@@ -69,11 +86,24 @@ export function AuthPage({
           throw new Error('Password must be at least 8 characters long.');
         }
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        let profileUpdateFailed = false;
         if (fullName.trim()) {
-          await updateProfile(cred.user, { displayName: fullName.trim() });
+          try {
+            await updateProfile(cred.user, { displayName: fullName.trim() });
+          } catch {
+            profileUpdateFailed = true;
+          }
         }
-        await sendEmailVerification(cred.user).catch(() => {});
-        setNotice('Account created. Check your inbox to verify your email address.');
+        try {
+          await sendEmailVerification(cred.user);
+          setNotice(
+            profileUpdateFailed
+              ? 'Account created. Check your inbox to verify your email, then enter your name during profile setup.'
+              : 'Account created. Check your inbox to verify your email address.'
+          );
+        } catch {
+          setError('Account created, but the verification email could not be sent. Please use Resend verification email.');
+        }
       } else {
         await sendPasswordResetEmail(auth, email.trim());
         setNotice('Password reset instructions have been sent to your email address.');
@@ -87,6 +117,28 @@ export function AuthPage({
       } else {
         setError(msg.replace('Firebase: ', ''));
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerificationAction = async (action: 'check' | 'resend' | 'signout') => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      if (action === 'check') {
+        await onCheckVerification();
+      } else if (action === 'resend') {
+        const user = auth.currentUser;
+        if (!user) throw new Error('Your session expired. Please sign in again.');
+        await sendEmailVerification(user);
+        setNotice('Verification email sent. Check your inbox and spam folder.');
+      } else {
+        await onSignOut();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message.replace('Firebase: ', '') : 'Unable to complete this action.');
     } finally {
       setBusy(false);
     }
@@ -128,7 +180,7 @@ export function AuthPage({
             <EduQuizzMark size={34} />
             <div>
               <h1 className="text-xl font-bold font-display">
-                {pendingOnboardingUser ? 'Complete Your EduQuiz Profile' : 'Sign in to EduQuiz'}
+                {verificationEmail !== null ? 'Verify Your Email' : pendingOnboardingUser ? 'Complete Your EduQuiz Profile' : 'Sign in to EduQuiz'}
               </h1>
               <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
                 EduSmart Systems · Free Teacher & Student Accounts
@@ -139,7 +191,30 @@ export function AuthPage({
           {error && <div className="mb-4"><NoticeBanner tone="error" message={error} onDismiss={() => setError('')} /></div>}
           {notice && <div className="mb-4"><NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} /></div>}
 
-          {pendingOnboardingUser ? (
+          {verificationEmail !== null ? (
+            <div className="space-y-4">
+              <p className="text-sm text-[#52496B] dark:text-[#B4ABC9]">
+                Verify <strong>{verificationEmail}</strong> using the link in your email, then continue to set up your account.
+              </p>
+              <Button type="button" disabled={busy} onClick={() => void handleVerificationAction('check')} className="w-full">
+                I have verified my email
+              </Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void handleVerificationAction('resend')} className="w-full">
+                Resend verification email
+              </Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void handleVerificationAction('signout')} className="w-full">
+                Sign out
+              </Button>
+            </div>
+          ) : bootstrapError ? (
+            <div className="space-y-4">
+              <NoticeBanner tone="error" message={bootstrapError} />
+              <Button type="button" disabled={busy} onClick={onRetryBootstrap} className="w-full">Retry</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void handleVerificationAction('signout')} className="w-full">
+                Sign out
+              </Button>
+            </div>
+          ) : pendingOnboardingUser ? (
             <form onSubmit={handleOnboardingSubmit} className="space-y-4">
               <p className="text-sm text-[#52496B] dark:text-[#B4ABC9]">
                 Signed in as <strong className="text-[#171226] dark:text-white">{pendingOnboardingUser.email}</strong>. Choose your role and school details to set up your persistent workspace.
@@ -276,7 +351,7 @@ export function AuthPage({
                     <input
                       type="password"
                       required
-                      minLength={6}
+                      minLength={tab === 'register' ? 8 : undefined}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
