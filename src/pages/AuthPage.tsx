@@ -1,0 +1,322 @@
+import React, { useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from 'firebase/auth';
+import { ArrowLeft, KeyRound, Play, ShieldCheck, UserCheck } from 'lucide-react';
+import { auth, googleAuthProvider } from '../lib/firebase.ts';
+import type { UserRole } from '../types/eduquizz.ts';
+import { Button, Card, EduQuizzMark, NoticeBanner, SegmentedControl } from '../components/ui/DesignSystem.tsx';
+
+export function AuthPage({
+  onBack,
+  onJoinAsGuest,
+  pendingOnboardingUser,
+  onCompleteOnboarding,
+}: {
+  onBack: () => void;
+  onJoinAsGuest: (pin: string) => void;
+  pendingOnboardingUser: { uid: string; email: string; displayName: string } | null;
+  onCompleteOnboarding: (data: {
+    displayName: string;
+    role: UserRole;
+    school: string;
+    county: string;
+    gradeFocus: string;
+  }) => Promise<void>;
+}) {
+  const [tab, setTab] = useState<'signin' | 'register' | 'reset'>('signin');
+  const [role, setRole] = useState<'teacher' | 'student'>('teacher');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState(pendingOnboardingUser?.displayName || '');
+  const [school, setSchool] = useState('');
+  const [county, setCounty] = useState('Nairobi');
+  const [gradeFocus, setGradeFocus] = useState('Grade 7');
+  const [guestPin, setGuestPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await signInWithPopup(auth, googleAuthProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      setError(msg.replace('Firebase: ', ''));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      if (tab === 'signin') {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } else if (tab === 'register') {
+        if (password.length < 8) {
+          throw new Error('Password must be at least 8 characters long.');
+        }
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (fullName.trim()) {
+          await updateProfile(cred.user, { displayName: fullName.trim() });
+        }
+      } else {
+        await sendPasswordResetEmail(auth, email.trim());
+        setNotice('Password reset instructions have been sent to your email address.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      if (msg.includes('operation-not-allowed')) {
+        setError(
+          'Email/Password sign-in is not yet enabled in the Firebase Console for this project. Use "Continue with Google" below, or enable Email/Password under Firebase Console > Authentication > Sign-in method.'
+        );
+      } else {
+        setError(msg.replace('Firebase: ', ''));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOnboardingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await onCompleteOnboarding({
+        displayName: fullName.trim() || pendingOnboardingUser?.displayName || 'EduQuizz Member',
+        role,
+        school: school.trim(),
+        county: county.trim() || 'Nairobi',
+        gradeFocus,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save profile.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FAF9FC] dark:bg-[#0D0B14] text-[#171226] dark:text-[#F5F3FA] py-8 px-4 sm:px-6 flex flex-col justify-center">
+      <div className="max-w-xl w-full mx-auto">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-medium text-[#52496B] dark:text-[#BDB4D6] hover:text-[#6D28D9] mb-6 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to EduQuizz Home
+        </button>
+
+        <Card>
+          <div className="flex items-center gap-3 mb-6">
+            <EduQuizzMark size={34} />
+            <div>
+              <h1 className="text-xl font-bold font-display">
+                {pendingOnboardingUser ? 'Complete Your EduQuizz Profile' : 'Sign in to EduQuizz'}
+              </h1>
+              <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
+                EduSmart Systems · Free Teacher & Student Accounts
+              </p>
+            </div>
+          </div>
+
+          {error && <div className="mb-4"><NoticeBanner tone="error" message={error} onDismiss={() => setError('')} /></div>}
+          {notice && <div className="mb-4"><NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} /></div>}
+
+          {pendingOnboardingUser ? (
+            <form onSubmit={handleOnboardingSubmit} className="space-y-4">
+              <p className="text-sm text-[#52496B] dark:text-[#B4ABC9]">
+                Signed in as <strong className="text-[#171226] dark:text-white">{pendingOnboardingUser.email}</strong>. Choose your role and school details to set up your persistent workspace.
+              </p>
+
+              {pendingOnboardingUser.email.toLowerCase() === 'gadmoz@gmail.com' ? (
+                <NoticeBanner
+                  tone="info"
+                  message="Your email is recognised as the bootstrapped Platform Administrator. Full admin, teacher, and reviewer tools will be enabled."
+                />
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1.5">
+                    Account Role
+                  </label>
+                  <SegmentedControl
+                    value={role}
+                    onChange={setRole}
+                    options={[
+                      { value: 'teacher', label: 'Teacher (Free · up to 50 learners)' },
+                      { value: 'student', label: 'Student (Free)' },
+                    ]}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">School Name</label>
+                  <input
+                    type="text"
+                    value={school}
+                    onChange={(e) => setSchool(e.target.value)}
+                    placeholder="e.g. Kilimani Junior School"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">County</label>
+                  <input
+                    type="text"
+                    value={county}
+                    onChange={(e) => setCounty(e.target.value)}
+                    placeholder="Nairobi"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Primary CBC Grade</label>
+                <select
+                  value={gradeFocus}
+                  onChange={(e) => setGradeFocus(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                >
+                  {Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`).map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+
+              <Button type="submit" disabled={busy} className="w-full">
+                <UserCheck className="w-4 h-4" />
+                {busy ? 'Creating Workspace...' : 'Finish Account Setup'}
+              </Button>
+            </form>
+          ) : (
+            <div className="space-y-5">
+              {/* Primary Recommended Google Auth */}
+              <Button onClick={handleGoogleSignIn} disabled={busy} className="w-full" size="lg">
+                <ShieldCheck className="w-5 h-5" />
+                {busy ? 'Connecting...' : 'Continue with Google'}
+              </Button>
+
+              <div className="flex items-center gap-3 text-xs text-[#6B6285] dark:text-[#988EB5]">
+                <div className="h-px flex-1 bg-[#E9E4F2] dark:bg-[#2A2340]" />
+                <span>or use email & password</span>
+                <div className="h-px flex-1 bg-[#E9E4F2] dark:bg-[#2A2340]" />
+              </div>
+
+              <SegmentedControl
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: 'signin', label: 'Sign In' },
+                  { value: 'register', label: 'Register' },
+                  { value: 'reset', label: 'Reset Password' },
+                ]}
+              />
+
+              <form onSubmit={handleEmailAuth} className="space-y-3.5">
+                {tab === 'register' && (
+                  <div>
+                    <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="David Ochieng"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="teacher@school.ac.ke"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                  />
+                </div>
+
+                {tab !== 'reset' && (
+                  <div>
+                    <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Password</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+                    />
+                  </div>
+                )}
+
+                <Button type="submit" variant="outline" disabled={busy} className="w-full">
+                  <KeyRound className="w-4 h-4" />
+                  {tab === 'signin'
+                    ? 'Sign In with Email'
+                    : tab === 'register'
+                      ? 'Create Free Account'
+                      : 'Send Password Reset Email'}
+                </Button>
+              </form>
+
+              {/* Guest Live PIN Entry */}
+              <div className="pt-5 border-t border-[#EFEAF8] dark:border-[#241D3A]">
+                <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+                  Joining a Live Classroom Quiz as a Guest?
+                </p>
+                <div className="mt-2.5 flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={guestPin}
+                    onChange={(e) => setGuestPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6-digit Session PIN"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm font-mono tabular-nums"
+                  />
+                  <Button type="button" variant="secondary" onClick={() => onJoinAsGuest(guestPin)}>
+                    <Play className="w-4 h-4" />
+                    Enter Arena
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

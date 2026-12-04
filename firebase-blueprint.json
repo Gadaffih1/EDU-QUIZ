@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with role, preferences, gamification stats, and teacher student count.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "publicAlias": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student", "reviewer"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "school": { "type": "string", "maxLength": 120 },
+        "county": { "type": "string", "maxLength": 60 },
+        "gradeFocus": { "type": "string", "maxLength": 40 },
+        "avatarColor": { "type": "string", "maxLength": 32 },
+        "activeStudentCount": { "type": "number" },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "soundEnabled": { "type": "boolean" },
+        "reducedMotion": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "showOnLeaderboards": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "activeStudentCount", "xp", "level", "streakDays", "soundEnabled", "reducedMotion", "theme", "createdAt", "updatedAt"]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Trusted registry of platform administrator UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "ReviewerRegistry": {
+      "title": "ReviewerRegistry",
+      "description": "Trusted registry of authorised content reviewer UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "TeacherClass": {
+      "title": "TeacherClass",
+      "description": "Classroom organised by Kenyan CBC grade and learning area.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "learningArea": { "type": "string", "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 16 },
+        "activeCount": { "type": "number" },
+        "competitionsEnabled": { "type": "boolean" },
+        "showRankings": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teacherId", "teacherName", "name", "grade", "learningArea", "inviteCode", "activeCount", "competitionsEnabled", "showRankings", "archived", "createdAt", "updatedAt"]
+    },
+    "ClassInvite": {
+      "title": "ClassInvite",
+      "description": "Publicly resolvable class invite code pointer without leaking private roster PII.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 16 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "learningArea": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "classId", "teacherId", "className", "grade", "learningArea", "active", "createdAt"]
+    },
+    "ClassMembership": {
+      "title": "ClassMembership",
+      "description": "Learner enrolment record in a teacher class.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "learningArea": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "teacherId", "studentId", "studentName", "grade", "learningArea", "status", "createdAt", "updatedAt"]
+    },
+    "CurriculumNode": {
+      "title": "CurriculumNode",
+      "description": "Kenyan CBC Grade -> Learning Area -> Strand -> Sub-strand -> Learning Outcome record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "gradeBand": { "type": "string", "enum": ["Grades 1-3", "Grades 4-6", "Grades 7-9", "Grades 10-12"] },
+        "learningArea": { "type": "string", "maxLength": 100 },
+        "strand": { "type": "string", "maxLength": 120 },
+        "subStrand": { "type": "string", "maxLength": 120 },
+        "learningOutcome": { "type": "string", "maxLength": 400 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "sample_preview", "draft"] },
+        "sourceNote": { "type": "string", "maxLength": 200 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "grade", "gradeBand", "learningArea", "strand", "subStrand", "learningOutcome", "verificationStatus", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "CBC-aligned quiz authored manually or via AI draft review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 600 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "gradeBand": { "type": "string", "maxLength": 24 },
+        "learningArea": { "type": "string", "maxLength": 100 },
+        "strand": { "type": "string", "maxLength": 120 },
+        "subStrand": { "type": "string", "maxLength": 120 },
+        "learningOutcome": { "type": "string", "maxLength": 400 },
+        "difficulty": { "type": "string", "enum": ["Foundational", "Developing", "Proficient", "Advanced"] },
+        "language": { "type": "string", "enum": ["English", "Kiswahili"] },
+        "libraryScope": { "type": "string", "enum": ["private", "shared"] },
+        "moderationStatus": { "type": "string", "enum": ["draft", "published", "pending_review", "approved", "rejected", "changes_requested"] },
+        "reviewNotes": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "version": { "type": "number" },
+        "aiGenerated": { "type": "boolean" },
+        "questionCount": { "type": "number" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "title", "grade", "gradeBand", "learningArea", "difficulty", "language", "libraryScope", "moderationStatus", "version", "aiGenerated", "questionCount", "questions", "createdAt", "updatedAt"]
+    },
+    "QuizVersion": {
+      "title": "QuizVersion",
+      "description": "Immutable snapshot of a quiz version preserving historical attempts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "number" },
+        "title": { "type": "string", "maxLength": 140 },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "quizId", "ownerId", "version", "title", "questions", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Teacher-controlled homework, revision, or assessment with server-sealed answer key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 80 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 100 },
+        "assignedStudentIds": { "type": "array" },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "quizVersion": { "type": "number" },
+        "title": { "type": "string", "maxLength": 140 },
+        "instructions": { "type": "string", "maxLength": 800 },
+        "mode": { "type": "string", "enum": ["homework", "assessment", "revision"] },
+        "grade": { "type": "string", "maxLength": 20 },
+        "learningArea": { "type": "string", "maxLength": 100 },
+        "openDate": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "timeLimitMinutes": { "type": "number" },
+        "maxAttempts": { "type": "number" },
+        "randomizeQuestions": { "type": "boolean" },
+        "randomizeAnswers": { "type": "boolean" },
+        "allowReview": { "type": "boolean" },
+        "studentQuestions": { "type": "array" },
+        "encryptedAnswerKey": { "type": "string", "maxLength": 60000 },
+        "status": { "type": "string", "enum": ["scheduled", "active", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teacherId", "classId", "className", "quizId", "quizVersion", "title", "mode", "grade", "learningArea", "dueDate", "maxAttempts", "studentQuestions", "encryptedAnswerKey", "status", "createdAt", "updatedAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Server-graded student submission for an assignment or revision quiz.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "assignmentId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "quizVersion": { "type": "number" },
+        "learningArea": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "mode": { "type": "string", "enum": ["homework", "assessment", "revision"] },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "percentage": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "xpAwarded": { "type": "number" },
+        "needsTeacherReview": { "type": "boolean" },
+        "teacherFeedback": { "type": "string", "maxLength": 500 },
+        "responses": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "assignmentId", "teacherId", "studentId", "studentName", "classId", "quizId", "score", "maxScore", "percentage", "correctCount", "totalQuestions", "xpAwarded", "needsTeacherReview", "responses", "createdAt", "updatedAt"]
+    },
+    "LiveSessionRecord": {
+      "title": "LiveSessionRecord",
+      "description": "Persisted summary and podium results from a completed live multiplayer quiz session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "quizTitle": { "type": "string", "maxLength": 140 },
+        "learningArea": { "type": "string", "maxLength": 100 },
+        "grade": { "type": "string", "maxLength": 20 },
+        "pin": { "type": "string", "maxLength": 12 },
+        "mode": { "type": "string", "enum": ["individual", "team"] },
+        "participantCount": { "type": "number" },
+        "averageAccuracy": { "type": "number" },
+        "topPlayers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "hostId", "hostName", "quizId", "quizTitle", "pin", "mode", "participantCount", "averageAccuracy", "topPlayers", "createdAt"]
+    },
+    "AiQuota": {
+      "title": "AiQuota",
+      "description": "Monthly AI quiz draft generation quota tracking per teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "maxLength": 12 },
+        "usedCount": { "type": "number" },
+        "monthlyLimit": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "monthKey", "usedCount", "monthlyLimit", "updatedAt"]
+    },
+    "Badge": {
+      "title": "Badge",
+      "description": "Student achievement badge earned via mastery, streak, or completion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["milestone", "streak", "mastery", "improvement", "participation"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "title", "description", "category", "createdAt"]
+    },
+    "PromoMedia": {
+      "title": "PromoMedia",
+      "description": "EduSmart Systems promotional video, carousel slide, banner, or product card.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["slide", "video", "banner", "product"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 400 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "destinationUrl": { "type": "string", "maxLength": 500 },
+        "ctaLabel": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "description", "order", "active", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global administrator-controlled platform limits and defaults.",
+      "type": "object",
+      "properties": {
+        "defaultMonthlyAiLimit": { "type": "number" },
+        "maxStudentsPerTeacher": { "type": "number" },
+        "maxLiveParticipants": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultMonthlyAiLimit", "maxStudentsPerTeacher", "maxLiveParticipants", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative, moderation, and security audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with PII restricted to owner and platform admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Platform administrator authorization registry."
+    },
+    "/reviewers/{userId}": {
+      "schema": { "$ref": "#/entities/ReviewerRegistry" },
+      "description": "Authorised content reviewer registry."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/TeacherClass" },
+      "description": "Teacher-managed CBC classes."
+    },
+    "/classInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/ClassInvite" },
+      "description": "Invite code lookup documents for students joining classes."
+    },
+    "/classMemberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/ClassMembership" },
+      "description": "Active and inactive learner memberships enforcing 50-learner teacher cap."
+    },
+    "/curriculumNodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/CurriculumNode" },
+      "description": "Editable Kenyan CBC Grades 1-12 curriculum hierarchy."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Private teacher quizzes and moderated shared library quizzes."
+    },
+    "/quizVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/QuizVersion" },
+      "description": "Immutable quiz version snapshots preserving historical attempts."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Homework, assessment, and revision assignments with encrypted answer keys."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Student assessment attempts isolated to student, teacher, and admin."
+    },
+    "/liveSessionRecords/{sessionId}": {
+      "schema": { "$ref": "#/entities/LiveSessionRecord" },
+      "description": "Persisted live arena session summaries and top podium records."
+    },
+    "/aiQuotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/AiQuota" },
+      "description": "Monthly AI quiz generation usage records per teacher."
+    },
+    "/badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/Badge" },
+      "description": "Student achievement badges."
+    },
+    "/promoMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/PromoMedia" },
+      "description": "EduSmart Systems promotional banners, carousel slides, and videos."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration and quota defaults."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs for administrative and moderation actions."
+    }
+  }
+}

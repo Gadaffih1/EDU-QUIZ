@@ -1,0 +1,6 @@
+{
+  "name": "EduQuizz by EduSmart Systems",
+  "description": "Play. Learn. Compete. Excel. Kenyan CBC Grades 1-12 interactive quiz platform with live multiplayer arena, AI question generation, assignments, gamification, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
