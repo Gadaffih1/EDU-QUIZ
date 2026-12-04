@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { sendPasswordResetEmail } from 'firebase/auth';
 import { Award, Flame, KeyRound, Moon, Save, Sun, Volume2, VolumeX } from 'lucide-react';
-import { auth } from '../lib/firebase.ts';
+import { changeAccountPassword } from '../lib/authSession.ts';
 import { updateUserPreferences } from '../lib/firestoreService.ts';
 import type { AttemptRecord, BadgeRecord, UserProfile } from '../types/eduquizz.ts';
 import { KENYAN_CBC_GRADES } from '../data/sampleData.ts';
@@ -31,6 +30,12 @@ export function ProfileSettingsView({
   const [soundEnabled, setSoundEnabled] = useState(user.soundEnabled);
   const [reducedMotion, setReducedMotion] = useState(user.reducedMotion);
   const [showOnLeaderboards, setShowOnLeaderboards] = useState(user.showOnLeaderboards !== false);
+
+  const [showPasswordPanel, setShowPasswordPanel] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'error'; message: string } | null>(null);
@@ -82,15 +87,32 @@ export function ProfileSettingsView({
     }
   };
 
-  const handlePasswordReset = async () => {
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (newPassword.length < 8) {
+      setNotice({ tone: 'error', message: 'New password must be at least 8 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setNotice({ tone: 'error', message: 'New passwords do not match.' });
+      return;
+    }
+    setChangingPassword(true);
     try {
-      await sendPasswordResetEmail(auth, user.email);
-      setNotice({ tone: 'info', message: `Password reset instructions sent to ${user.email}.` });
+      const msg = await changeAccountPassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setShowPasswordPanel(false);
+      setNotice({ tone: 'success', message: msg });
     } catch (err) {
       setNotice({
         tone: 'error',
-        message: err instanceof Error ? err.message : 'Could not send password reset email.',
+        message: err instanceof Error ? err.message : 'Could not update password.',
       });
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -326,12 +348,59 @@ export function ProfileSettingsView({
                 <Save className="w-4 h-4" />
                 {saving ? 'Saving...' : 'Save Preferences'}
               </Button>
-              <Button type="button" variant="outline" onClick={() => void handlePasswordReset()}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowPasswordPanel((v) => !v)}
+              >
                 <KeyRound className="w-4 h-4" />
-                Send Password Reset Email
+                {showPasswordPanel ? 'Cancel Password Change' : 'Change Password'}
               </Button>
             </div>
           </form>
+
+          {showPasswordPanel && (
+            <form
+              onSubmit={handleChangePassword}
+              className="mt-5 pt-5 border-t border-[#EFEAF8] dark:border-[#2A2340] space-y-3"
+            >
+              <h4 className="text-sm font-bold font-display text-[#171226] dark:text-white">
+                Update Account Password
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  className="w-full min-h-[42px] rounded-xl px-3.5 text-sm bg-[#FAF9FC] dark:bg-[#1B162C] border border-[#DED7EC] dark:border-[#342B4F]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (8+ chars)"
+                  className="w-full min-h-[42px] rounded-xl px-3.5 text-sm bg-[#FAF9FC] dark:bg-[#1B162C] border border-[#DED7EC] dark:border-[#342B4F]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  className="w-full min-h-[42px] rounded-xl px-3.5 text-sm bg-[#FAF9FC] dark:bg-[#1B162C] border border-[#DED7EC] dark:border-[#342B4F]"
+                />
+              </div>
+              <Button type="submit" size="sm" tint="lavender" disabled={changingPassword}>
+                <KeyRound className="w-4 h-4" />
+                {changingPassword ? 'Updating...' : 'Save New Password'}
+              </Button>
+            </form>
+          )}
         </Card>
 
         {/* Strengths, Areas for Growth & Badges */}

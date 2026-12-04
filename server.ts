@@ -4,11 +4,16 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  requireFirebaseAuth,
+  requireAuth,
+  requireAdmin,
   createRateLimiter,
-  isBootstrapAdminEmail,
   type AuthenticatedRequest,
 } from './server/authMiddleware.ts';
+import {
+  getTalkSasaDbStatus,
+  initAndSeedTalkSasaDb,
+} from './server/talksasaDb.ts';
+import { attachTalkSasaRoutes } from './server/talksasaRoutes.ts';
 import {
   sanitizeQuestionsForStudent,
   sealAnswerKey,
@@ -37,28 +42,35 @@ const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 async function startServer() {
+  // Initialize & seed TalkSasa hosting database before accepting requests
+  await initAndSeedTalkSasaDb();
+
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
 
   const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, keyPrefix: 'ai' });
-  const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: 'api' });
+  const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 180, keyPrefix: 'api' });
 
   app.use('/api', apiRateLimiter);
 
-  // Health Check
+  // Health Check (includes TalkSasa DB status)
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
       service: 'EduQuiz by EduSmart Systems',
       maxStudentsPerTeacher: 50,
       maxLiveParticipants: MAX_LIVE_PARTICIPANTS,
+      database: getTalkSasaDbStatus(),
       timestamp: new Date().toISOString(),
     });
   });
 
+  // Mount TalkSasa Auth + Data API Routes
+  attachTalkSasaRoutes(app);
+
   // Server-side enforcement of 50 active students per teacher
-  app.post('/api/classes/validate-cap', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/classes/validate-cap', requireAuth, (req: AuthenticatedRequest, res) => {
     const currentActive = Number(req.body?.currentActiveCount);
     const adding = Number(req.body?.addingCount ?? 1);
     if (!Number.isFinite(currentActive) || !Number.isFinite(adding) || currentActive < 0 || adding < 0) {
@@ -78,12 +90,12 @@ async function startServer() {
   });
 
   // AI Quota Status & Admin Limit Controls
-  app.get('/api/ai/quota', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  app.get('/api/ai/quota', requireAuth, (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
     res.json(getQuotaStatus(uid));
   });
 
-  app.post('/api/ai/quota/sync', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/quota/sync', requireAuth, (req: AuthenticatedRequest, res) => {
     const uid = req.user!.uid;
     const usedCount = Number(req.body?.usedCount ?? 0);
     const monthlyLimit = typeof req.body?.monthlyLimit === 'number' ? req.body.monthlyLimit : undefined;
@@ -91,12 +103,7 @@ async function startServer() {
     res.json(getQuotaStatus(uid));
   });
 
-  app.post('/api/admin/quota-config', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
-    const isAdmin = isBootstrapAdminEmail(req.user?.email, req.user?.email_verified);
-    if (!isAdmin) {
-      res.status(403).json({ error: 'Administrator permission required.' });
-      return;
-    }
+  app.post('/api/admin/quota-config', requireAuth, requireAdmin, (req: AuthenticatedRequest, res) => {
     const { defaultMonthlyAiLimit, targetUserId, teacherMonthlyLimit } = req.body || {};
     if (typeof defaultMonthlyAiLimit === 'number') {
       const updated = setGlobalMonthlyAiLimit(defaultMonthlyAiLimit);
@@ -112,7 +119,7 @@ async function startServer() {
   });
 
   // Server-Side Gemini AI CBC Question Generator
-  app.post('/api/ai/generate-questions', requireFirebaseAuth, aiRateLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/generate-questions', requireAuth, aiRateLimiter, async (req: AuthenticatedRequest, res) => {
     try {
       const uid = req.user!.uid;
       const body = req.body || {};
@@ -143,7 +150,7 @@ async function startServer() {
   });
 
   // Seal Assignment Answer Key (AES-256-GCM) so Students Never See Plaintext Answers
-  app.post('/api/assignments/seal-key', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/assignments/seal-key', requireAuth, (req: AuthenticatedRequest, res) => {
     try {
       const { quizId, quizVersion, questions, randomizeQuestions, randomizeAnswers, allowReview } = req.body || {};
       if (!quizId || !Array.isArray(questions) || questions.length === 0) {
@@ -171,7 +178,7 @@ async function startServer() {
   });
 
   // Server-Authoritative Assignment Grading & Verified XP Calculation
-  app.post('/api/assignments/grade', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/assignments/grade', requireAuth, (req: AuthenticatedRequest, res) => {
     try {
       const { encryptedAnswerKey, responses, allowReviewOverride, previousPercentage, streakDays } = req.body || {};
       if (!encryptedAnswerKey || typeof responses !== 'object' || responses === null) {
@@ -193,10 +200,10 @@ async function startServer() {
   });
 
   // Live Quiz Arena: Create Authoritative Session
-  app.post('/api/live/sessions', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/live/sessions', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const body = req.body || {};
-      const hostName = String(body.hostName || req.user?.name || req.user?.email || 'EduQuiz Teacher');
+      const hostName = String(body.hostName || req.user?.displayName || req.user?.email || 'EduQuiz Teacher');
       const appOrigin = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
 
       const created = await createLiveSession({
@@ -231,12 +238,7 @@ async function startServer() {
   });
 
   // Admin Live Session Monitoring
-  app.get('/api/live/admin/active', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
-    const isAdmin = isBootstrapAdminEmail(req.user?.email, req.user?.email_verified);
-    if (!isAdmin) {
-      res.status(403).json({ error: 'Administrator permission required.' });
-      return;
-    }
+  app.get('/api/live/admin/active', requireAuth, requireAdmin, (_req: AuthenticatedRequest, res) => {
     res.json({ sessions: listActiveSessionsForAdmin() });
   });
 

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   BarChart3,
   BookOpen,
@@ -18,11 +17,13 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { auth } from './lib/firebase.ts';
-import { checkEmailVerification } from './lib/emailVerification.ts';
+import {
+  fetchCurrentUser,
+  logoutAccount,
+  onSessionTokenChange,
+} from './lib/authSession.ts';
 import { setSoundMuted } from './lib/soundEngine.ts';
 import {
-  createUserProfile,
   getOrInitMonthlyAiQuota,
   getPlatformConfig,
   getUserProfile,
@@ -52,7 +53,6 @@ import type {
   Quiz,
   TeacherClass,
   UserProfile,
-  UserRole,
 } from './types/eduquizz.ts';
 import { Button, Card, EduQuizzMark, ErrorBoundary } from './components/ui/DesignSystem.tsx';
 import { LandingPage } from './pages/LandingPage.tsx';
@@ -84,15 +84,7 @@ function EduQuizzAppShell({
   onShellStateChange: (state: { isLiveArena: boolean; suppressInstallInvite: boolean }) => void;
 }) {
   const [authReady, setAuthReady] = useState(false);
-  const [authRetry, setAuthRetry] = useState(0);
-  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
-  const [authBootstrapError, setAuthBootstrapError] = useState('');
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [pendingOnboardingUser, setPendingOnboardingUser] = useState<{
-    uid: string;
-    email: string;
-    displayName: string;
-  } | null>(null);
 
   const [view, setView] = useState<AppView>(() => (getInitialPinFromUrl() ? 'arena' : 'landing'));
   const [initialPin, setInitialPin] = useState<string>(() => getInitialPinFromUrl());
@@ -101,7 +93,7 @@ function EduQuizzAppShell({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Domain datasets synced with Firestore
+  // Domain datasets synced with TalkSasa database
   const [classes, setClasses] = useState<TeacherClass[]>([]);
   const [memberships, setMemberships] = useState<ClassMembership[]>([]);
   const [curriculumNodes, setCurriculumNodes] = useState<CurriculumNode[]>(SAMPLE_CURRICULUM_NODES);
@@ -139,7 +131,7 @@ function EduQuizzAppShell({
     });
   }, [authReady, view, onShellStateChange]);
 
-  // Load public promotional campaigns on startup
+  // Load public promotional campaigns and curriculum on startup
   useEffect(() => {
     void listPromoMedia(false)
       .then((items) => {
@@ -148,6 +140,11 @@ function EduQuizzAppShell({
       .catch(() => {
         // Default EduSmart showcase remains active
       });
+    void listCurriculumNodes()
+      .then((nodes) => {
+        if (nodes.length > 0) setCurriculumNodes(nodes);
+      })
+      .catch(() => {});
   }, []);
 
   const loadWorkspaceData = useCallback(async (profile: UserProfile) => {
@@ -200,83 +197,34 @@ function EduQuizzAppShell({
       setAiQuota(quota);
     }
 
-    // Refresh user profile document for latest XP/activeStudentCount
+    // Refresh user profile record for latest XP / activeStudentCount
     const freshProfile = await getUserProfile(profile.uid).catch(() => null);
     if (freshProfile) {
       setUserProfile(freshProfile);
     }
   }, []);
 
-  // Listen to Firebase Auth state
+  // Initialize TalkSasa in-memory auth session listener
   useEffect(() => {
     let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (!fbUser) {
-        setUserProfile(null);
-        setPendingOnboardingUser(null);
-        setVerificationEmail(null);
-        setAuthBootstrapError('');
-        setAuthReady(true);
-        return;
-      }
-
-      setAuthBootstrapError('');
-      if (!fbUser.emailVerified) {
-        setUserProfile(null);
-        setPendingOnboardingUser(null);
-        setVerificationEmail(fbUser.email || '');
-        setView('auth');
-        setAuthReady(true);
-        return;
-      }
-
-      setVerificationEmail(null);
-      try {
-        const existing = await getUserProfile(fbUser.uid);
-        if (!active || auth.currentUser?.uid !== fbUser.uid) return;
-        if (existing) {
-          setUserProfile(existing);
-          setPendingOnboardingUser(null);
-          setTheme(existing.theme || 'light');
-          setSoundEnabled(existing.soundEnabled !== false);
-          setReducedMotion(Boolean(existing.reducedMotion));
-          setView((prev) => (prev === 'auth' || prev === 'landing' ? (initialPin ? 'arena' : 'dashboard') : prev));
-          await loadWorkspaceData(existing);
-        } else {
-          // Check if bootstrap super admin or pending onboarding
-          const email = fbUser.email || '';
-          const lowerEmail = email.toLowerCase();
-          if (lowerEmail === 'sadc@gadsasystems.co.ke' || lowerEmail === 'gadmoz@gmail.com') {
-            const adminProfile = await createUserProfile({
-              uid: fbUser.uid,
-              displayName: fbUser.displayName || 'EduQuiz Super Administrator',
-              email,
-              role: 'admin',
-              school: 'EduSmart Systems',
-              county: 'Nairobi',
-              gradeFocus: 'Grade 7',
-            });
-            setUserProfile(adminProfile);
-            setPendingOnboardingUser(null);
-            setView('dashboard');
-            await loadWorkspaceData(adminProfile);
-          } else {
-            setPendingOnboardingUser({
-              uid: fbUser.uid,
-              email,
-              displayName: fbUser.displayName || email.split('@')[0] || 'EduQuiz User',
-            });
-            setView('auth');
-          }
+    void fetchCurrentUser()
+      .then(async (user) => {
+        if (!active) return;
+        if (user) {
+          setUserProfile(user);
+          setTheme(user.theme || 'light');
+          setSoundEnabled(user.soundEnabled !== false);
+          setReducedMotion(Boolean(user.reducedMotion));
+          await loadWorkspaceData(user);
         }
-      } catch (err) {
-        console.error('[EduQuiz Auth Bootstrap]', err);
-        if (active && auth.currentUser?.uid === fbUser.uid) {
-          setAuthBootstrapError('Unable to load your account. Please retry or sign out and sign in again.');
-          setView('auth');
-        }
-      } finally {
+      })
+      .finally(() => {
         if (active) setAuthReady(true);
+      });
+
+    const unsubscribe = onSessionTokenChange((token) => {
+      if (!token) {
+        setUserProfile(null);
       }
     });
 
@@ -284,37 +232,19 @@ function EduQuizzAppShell({
       active = false;
       unsubscribe();
     };
-  }, [initialPin, loadWorkspaceData, authRetry]);
+  }, [loadWorkspaceData]);
 
-  const handleCheckVerification = async () => {
-    await checkEmailVerification(auth.currentUser);
-    setAuthRetry((value) => value + 1);
-  };
-
-  const handleCompleteOnboarding = async (data: {
-    displayName: string;
-    role: UserRole;
-    school: string;
-    county: string;
-    gradeFocus: string;
-  }) => {
-    const fbUser = auth.currentUser;
-    if (!fbUser) throw new Error('Authentication session expired. Please sign in again.');
-
-    const created = await createUserProfile({
-      uid: fbUser.uid,
-      email: fbUser.email || '',
-      displayName: data.displayName,
-      role: data.role,
-      school: data.school,
-      county: data.county,
-      gradeFocus: data.gradeFocus,
-    });
-    setUserProfile(created);
-    setPendingOnboardingUser(null);
-    setView(initialPin ? 'arena' : 'dashboard');
-    await loadWorkspaceData(created);
-  };
+  const handleAuthenticated = useCallback(
+    async (user: UserProfile) => {
+      setUserProfile(user);
+      setTheme(user.theme || 'light');
+      setSoundEnabled(user.soundEnabled !== false);
+      setReducedMotion(Boolean(user.reducedMotion));
+      setView(initialPin ? 'arena' : 'dashboard');
+      await loadWorkspaceData(user);
+    },
+    [initialPin, loadWorkspaceData]
+  );
 
   const handleToggleTheme = () => {
     const next: 'light' | 'dark' = theme === 'light' ? 'dark' : 'light';
@@ -335,9 +265,8 @@ function EduQuizzAppShell({
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    await logoutAccount();
     setUserProfile(null);
-    setPendingOnboardingUser(null);
     setMobileMenuOpen(false);
     setView('landing');
   };
@@ -396,19 +325,13 @@ function EduQuizzAppShell({
     );
   }
 
-  // Auth / Onboarding Page
+  // Auth Page
   if (view === 'auth' || (!userProfile && view !== 'arena')) {
     return (
       <AuthPage
         onBack={() => setView('landing')}
         onJoinAsGuest={handleJoinPin}
-        pendingOnboardingUser={pendingOnboardingUser}
-        onCompleteOnboarding={handleCompleteOnboarding}
-        verificationEmail={verificationEmail}
-        onCheckVerification={handleCheckVerification}
-        bootstrapError={authBootstrapError}
-        onRetryBootstrap={() => setAuthRetry((value) => value + 1)}
-        onSignOut={handleSignOut}
+        onAuthenticated={handleAuthenticated}
       />
     );
   }

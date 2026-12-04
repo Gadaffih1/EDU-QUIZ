@@ -1,0 +1,1775 @@
+import mysql, { type Pool, type RowDataPacket } from 'mysql2/promise';
+import type {
+  AiQuotaRecord,
+  Assignment,
+  AttemptRecord,
+  AuditLogEntry,
+  BadgeRecord,
+  ClassMembership,
+  CurriculumNode,
+  LiveSessionSummary,
+  PlatformConfig,
+  PromoMediaItem,
+  Quiz,
+  TeacherClass,
+  UserProfile,
+} from '../src/types/eduquizz.ts';
+
+export interface StoredUserRecord extends UserProfile {
+  passwordHash: string | null;
+}
+
+export interface QuizVersionRecord {
+  id: string;
+  quizId: string;
+  ownerId: string;
+  version: number;
+  title: string;
+  questions: Quiz['questions'];
+  createdAt: string;
+}
+
+export interface TalkSasaDbStatus {
+  provider: 'TalkSasa MySQL';
+  mode: 'talksasa_mysql' | 'preview_memory_awaiting_talksasa_env';
+  connected: boolean;
+  hostConfigured: boolean;
+  databaseName: string;
+  seeded: boolean;
+}
+
+export const SUPERADMIN_EMAIL = (
+  process.env.SUPERADMIN_EMAIL || 'sadc@gadsasystems.co.ke'
+).trim().toLowerCase();
+
+const SCHEMA_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS platform_config (
+    id VARCHAR(64) NOT NULL PRIMARY KEY,
+    default_monthly_ai_limit INT NOT NULL DEFAULT 20,
+    max_students_per_teacher INT NOT NULL DEFAULT 50,
+    max_live_participants INT NOT NULL DEFAULT 50,
+    maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
+    updated_by VARCHAR(128) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS users (
+    uid VARCHAR(128) NOT NULL PRIMARY KEY,
+    display_name VARCHAR(80) NOT NULL,
+    public_alias VARCHAR(40) NOT NULL,
+    email VARCHAR(160) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NULL,
+    role ENUM('admin', 'teacher', 'student', 'reviewer') NOT NULL DEFAULT 'student',
+    status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+    school VARCHAR(120) NOT NULL DEFAULT '',
+    county VARCHAR(60) NOT NULL DEFAULT 'Nairobi',
+    grade_focus VARCHAR(40) NOT NULL DEFAULT 'Grade 7',
+    avatar_color VARCHAR(32) NOT NULL DEFAULT '#6D28D9',
+    active_student_count INT NOT NULL DEFAULT 0,
+    xp INT NOT NULL DEFAULT 0,
+    level INT NOT NULL DEFAULT 1,
+    streak_days INT NOT NULL DEFAULT 0,
+    sound_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    reduced_motion TINYINT(1) NOT NULL DEFAULT 0,
+    theme ENUM('light', 'dark') NOT NULL DEFAULT 'light',
+    show_on_leaderboards TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS classes (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    teacher_id VARCHAR(128) NOT NULL,
+    teacher_name VARCHAR(80) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    invite_code VARCHAR(24) NOT NULL UNIQUE,
+    active_count INT NOT NULL DEFAULT 0,
+    competitions_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    show_rankings TINYINT(1) NOT NULL DEFAULT 1,
+    archived TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS class_memberships (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    class_id VARCHAR(128) NOT NULL,
+    teacher_id VARCHAR(128) NOT NULL,
+    student_id VARCHAR(128) NOT NULL,
+    student_name VARCHAR(80) NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS curriculum_nodes (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    grade VARCHAR(40) NOT NULL,
+    grade_band VARCHAR(32) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    strand VARCHAR(120) NOT NULL,
+    sub_strand VARCHAR(120) NOT NULL,
+    learning_outcome TEXT NOT NULL,
+    verification_status ENUM('verified', 'sample_preview', 'draft') NOT NULL DEFAULT 'sample_preview',
+    source_note VARCHAR(255) NOT NULL DEFAULT '',
+    updated_by VARCHAR(128) NOT NULL DEFAULT 'talksasa_seed',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS quizzes (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    owner_id VARCHAR(128) NOT NULL,
+    owner_name VARCHAR(80) NOT NULL,
+    title VARCHAR(140) NOT NULL,
+    description TEXT NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    grade_band VARCHAR(32) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    strand VARCHAR(120) NOT NULL DEFAULT '',
+    sub_strand VARCHAR(120) NOT NULL DEFAULT '',
+    learning_outcome TEXT NULL,
+    difficulty VARCHAR(32) NOT NULL DEFAULT 'Proficient',
+    language VARCHAR(32) NOT NULL DEFAULT 'English',
+    library_scope ENUM('private', 'shared') NOT NULL DEFAULT 'private',
+    moderation_status ENUM('draft', 'pending_review', 'approved', 'rejected', 'changes_requested') NOT NULL DEFAULT 'draft',
+    review_notes TEXT NULL,
+    reviewed_by VARCHAR(128) NULL,
+    version INT NOT NULL DEFAULT 1,
+    ai_generated TINYINT(1) NOT NULL DEFAULT 0,
+    question_count INT NOT NULL DEFAULT 0,
+    questions_json LONGTEXT NOT NULL,
+    is_sample_preview TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS quiz_versions (
+    id VARCHAR(160) NOT NULL PRIMARY KEY,
+    quiz_id VARCHAR(128) NOT NULL,
+    owner_id VARCHAR(128) NOT NULL,
+    version INT NOT NULL,
+    title VARCHAR(140) NOT NULL,
+    questions_json LONGTEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS assignments (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    teacher_id VARCHAR(128) NOT NULL,
+    teacher_name VARCHAR(80) NOT NULL,
+    class_id VARCHAR(128) NOT NULL,
+    class_name VARCHAR(100) NOT NULL,
+    assigned_student_ids_json LONGTEXT NOT NULL,
+    quiz_id VARCHAR(128) NOT NULL,
+    quiz_version INT NOT NULL DEFAULT 1,
+    title VARCHAR(140) NOT NULL,
+    instructions TEXT NOT NULL,
+    mode ENUM('homework', 'assessment', 'revision') NOT NULL DEFAULT 'homework',
+    grade VARCHAR(40) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    open_date VARCHAR(32) NOT NULL DEFAULT '',
+    due_date VARCHAR(32) NOT NULL DEFAULT '',
+    time_limit_minutes INT NOT NULL DEFAULT 0,
+    max_attempts INT NOT NULL DEFAULT 1,
+    randomize_questions TINYINT(1) NOT NULL DEFAULT 0,
+    randomize_answers TINYINT(1) NOT NULL DEFAULT 0,
+    allow_review TINYINT(1) NOT NULL DEFAULT 1,
+    student_questions_json LONGTEXT NOT NULL,
+    encrypted_answer_key LONGTEXT NOT NULL,
+    status ENUM('scheduled', 'active', 'closed') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS attempts (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    assignment_id VARCHAR(128) NOT NULL,
+    teacher_id VARCHAR(128) NOT NULL,
+    student_id VARCHAR(128) NOT NULL,
+    student_name VARCHAR(80) NOT NULL,
+    class_id VARCHAR(128) NOT NULL,
+    quiz_id VARCHAR(128) NOT NULL,
+    quiz_version INT NOT NULL DEFAULT 1,
+    learning_area VARCHAR(100) NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    mode ENUM('homework', 'assessment', 'revision', 'live') NOT NULL DEFAULT 'homework',
+    score INT NOT NULL DEFAULT 0,
+    max_score INT NOT NULL DEFAULT 0,
+    percentage INT NOT NULL DEFAULT 0,
+    correct_count INT NOT NULL DEFAULT 0,
+    total_questions INT NOT NULL DEFAULT 0,
+    xp_awarded INT NOT NULL DEFAULT 0,
+    needs_teacher_review TINYINT(1) NOT NULL DEFAULT 0,
+    teacher_feedback TEXT NULL,
+    responses_json LONGTEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS badges (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    student_id VARCHAR(128) NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    category VARCHAR(40) NOT NULL DEFAULT 'milestone',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS live_session_records (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    pin VARCHAR(12) NOT NULL,
+    host_id VARCHAR(128) NOT NULL,
+    host_name VARCHAR(80) NOT NULL,
+    quiz_id VARCHAR(128) NOT NULL,
+    quiz_title VARCHAR(140) NOT NULL,
+    grade VARCHAR(40) NOT NULL,
+    learning_area VARCHAR(100) NOT NULL,
+    mode ENUM('individual', 'team') NOT NULL DEFAULT 'individual',
+    participant_count INT NOT NULL DEFAULT 0,
+    average_accuracy INT NOT NULL DEFAULT 0,
+    top_performers_json LONGTEXT NOT NULL,
+    ended_at VARCHAR(40) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS ai_quotas (
+    id VARCHAR(160) NOT NULL PRIMARY KEY,
+    user_id VARCHAR(128) NOT NULL,
+    month_key VARCHAR(16) NOT NULL,
+    used_count INT NOT NULL DEFAULT 0,
+    monthly_limit INT NOT NULL DEFAULT 20,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS promo_media (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    type ENUM('slide', 'video', 'banner', 'product') NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    subtitle VARCHAR(160) NULL,
+    description TEXT NOT NULL,
+    media_url VARCHAR(512) NULL,
+    destination_url VARCHAR(512) NULL,
+    cta_label VARCHAR(80) NULL,
+    display_order INT NOT NULL DEFAULT 0,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    start_date VARCHAR(32) NULL,
+    end_date VARCHAR(32) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS audit_logs (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    actor_id VARCHAR(128) NOT NULL,
+    actor_email VARCHAR(160) NOT NULL,
+    action VARCHAR(80) NOT NULL,
+    target_type VARCHAR(60) NOT NULL,
+    target_id VARCHAR(128) NOT NULL,
+    summary VARCHAR(300) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+];
+
+const DEFAULT_CONFIG: PlatformConfig = {
+  defaultMonthlyAiLimit: 20,
+  maxStudentsPerTeacher: 50,
+  maxLiveParticipants: 50,
+  maintenanceMode: false,
+  updatedBy: 'talksasa_seed',
+};
+
+const SEED_CURRICULUM_NODES: CurriculumNode[] = [
+  {
+    id: 'cbc_g3_math',
+    grade: 'Grade 3',
+    gradeBand: 'Grades 1-3',
+    learningArea: 'Mathematics',
+    strand: 'Numbers',
+    subStrand: 'Addition and Subtraction within 1,000',
+    learningOutcome: 'Add and subtract whole numbers up to 1,000 in everyday contexts.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Lower Primary Core',
+    updatedBy: 'talksasa_seed',
+  },
+  {
+    id: 'cbc_g5_sci',
+    grade: 'Grade 5',
+    gradeBand: 'Grades 4-6',
+    learningArea: 'Integrated Science',
+    strand: 'Living Things',
+    subStrand: 'Plants and Classification',
+    learningOutcome: 'Classify local flowering and non-flowering plants in the community.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Upper Primary Core',
+    updatedBy: 'talksasa_seed',
+  },
+  {
+    id: 'cbc_g7_sci',
+    grade: 'Grade 7',
+    gradeBand: 'Grades 7-9',
+    learningArea: 'Integrated Science',
+    strand: 'Mixtures, Elements and Compounds',
+    subStrand: 'Separation of Mixtures',
+    learningOutcome: 'Identify and justify appropriate laboratory separation methods.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Junior School Core',
+    updatedBy: 'talksasa_seed',
+  },
+  {
+    id: 'cbc_g8_math',
+    grade: 'Grade 8',
+    gradeBand: 'Grades 7-9',
+    learningArea: 'Mathematics',
+    strand: 'Algebra',
+    subStrand: 'Linear Equations in One Unknown',
+    learningOutcome: 'Formulate and solve real-world one-variable linear equations.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Junior School Core',
+    updatedBy: 'talksasa_seed',
+  },
+  {
+    id: 'cbc_g9_kisw',
+    grade: 'Grade 9',
+    gradeBand: 'Grades 7-9',
+    learningArea: 'Kiswahili',
+    strand: 'Sarufi',
+    subStrand: 'Ngeli za Nomino',
+    learningOutcome: 'Kutumia ngeli za nomino kwa usahihi katika sentensi na methali.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Junior School Core',
+    updatedBy: 'talksasa_seed',
+  },
+  {
+    id: 'cbc_g10_bio',
+    grade: 'Grade 10',
+    gradeBand: 'Grades 10-12',
+    learningArea: 'Biology',
+    strand: 'Cell Biology and Biodiversity',
+    subStrand: 'Cell Organelles and Microscopy',
+    learningOutcome: 'Relate cell structures observed under a microscope to their functions.',
+    verificationStatus: 'verified',
+    sourceNote: 'Kenyan CBC Senior School STEM',
+    updatedBy: 'talksasa_seed',
+  },
+];
+
+const SEED_PROMO_MEDIA: PromoMediaItem[] = [
+  {
+    id: 'promo_slide_1',
+    type: 'slide',
+    title: 'Live Classroom Arenas Built for Kenyan Schools',
+    subtitle: 'EduSmart Systems · Interactive Learning',
+    description: 'Host energized 50-learner quiz competitions on Android phones, tablets, and projectors with instant QR join and real-time leaderboards.',
+    mediaUrl: '/src/assets/images/edusmart_showcase_arena_1796379997952.jpg',
+    destinationUrl: 'https://edusmart.co.ke',
+    ctaLabel: 'Explore EduSmart',
+    order: 1,
+    active: true,
+  },
+  {
+    id: 'promo_slide_2',
+    type: 'slide',
+    title: 'CBC Competency Insights Without Paperwork Overload',
+    subtitle: 'EduSmart Systems · School Analytics',
+    description: 'Track strand-by-strand learner mastery across Grades 1–12, spot learning gaps early, and print clean class reports in seconds.',
+    mediaUrl: '/src/assets/images/edusmart_showcase_analytics_1796379995528.jpg',
+    destinationUrl: 'https://edusmart.co.ke/analytics',
+    ctaLabel: 'Request School Demo',
+    order: 2,
+    active: true,
+  },
+  {
+    id: 'promo_slide_3',
+    type: 'slide',
+    title: 'STEM & Inquiry-Ready Digital Assessments',
+    subtitle: 'EduSmart Systems · Junior & Senior School',
+    description: 'Bring diagrams, lab photography, matching, ordering, and AI-drafted CBC questions together in one focused studio.',
+    mediaUrl: '/src/assets/images/edusmart_showcase_stem_1796379997800.jpg',
+    destinationUrl: 'https://edusmart.co.ke/cbc',
+    ctaLabel: 'See CBC Solutions',
+    order: 3,
+    active: true,
+  },
+  {
+    id: 'promo_video_main',
+    type: 'video',
+    title: 'Inside EduSmart Systems: Transforming Classroom Engagement',
+    subtitle: '90-Second Platform Showcase',
+    description: 'Watch how Kenyan educators combine EduQuiz Live Arenas, CBC revision assignments, and real-time analytics to elevate every learner.',
+    mediaUrl: '',
+    destinationUrl: 'https://edusmart.co.ke',
+    ctaLabel: 'Contact EduSmart',
+    order: 0,
+    active: true,
+  },
+  {
+    id: 'promo_product_1',
+    type: 'product',
+    title: 'EduSmart School ERP',
+    subtitle: 'Administration & Attendance',
+    description: 'Streamlined timetables, parent SMS updates, CBC assessment portfolios, and fee tracking for primary, junior school, and senior school institutions.',
+    destinationUrl: 'https://edusmart.co.ke/erp',
+    ctaLabel: 'Learn More',
+    order: 10,
+    active: true,
+  },
+  {
+    id: 'promo_product_2',
+    type: 'product',
+    title: 'EduSmart CBE Resource Hub',
+    subtitle: 'Grades 1–12 Curriculum Portal',
+    description: 'Access structured Kenyan CBC schemes of work, lesson guides, and assessment blueprints at cbe.edusmart.co.ke.',
+    destinationUrl: 'https://cbe.edusmart.co.ke',
+    ctaLabel: 'Visit CBE Hub',
+    order: 11,
+    active: true,
+  },
+  {
+    id: 'promo_product_3',
+    type: 'product',
+    title: 'EduSmart Parent & School Portal',
+    subtitle: 'Real-Time Learner Progress',
+    description: 'Keep parents and school administrators informed with verified assessment reports, attendance logs, and termly analytics.',
+    destinationUrl: 'https://edusmart.co.ke/portal',
+    ctaLabel: 'Request Demo',
+    order: 12,
+    active: true,
+  },
+];
+
+// In-memory store strictly for local AI Studio preview before TalkSasa MySQL env secrets are attached
+const mem = {
+  config: { ...DEFAULT_CONFIG } as PlatformConfig,
+  users: new Map<string, StoredUserRecord>(),
+  classes: new Map<string, TeacherClass>(),
+  memberships: new Map<string, ClassMembership>(),
+  curriculum: new Map<string, CurriculumNode>(),
+  quizzes: new Map<string, Quiz>(),
+  quizVersions: new Map<string, QuizVersionRecord>(),
+  assignments: new Map<string, Assignment>(),
+  attempts: new Map<string, AttemptRecord>(),
+  badges: new Map<string, BadgeRecord>(),
+  liveRecords: new Map<string, LiveSessionSummary>(),
+  aiQuotas: new Map<string, AiQuotaRecord>(),
+  promoMedia: new Map<string, PromoMediaItem>(),
+  auditLogs: [] as AuditLogEntry[],
+};
+
+let pool: Pool | null = null;
+let dbStatus: TalkSasaDbStatus = {
+  provider: 'TalkSasa MySQL',
+  mode: 'preview_memory_awaiting_talksasa_env',
+  connected: false,
+  hostConfigured: false,
+  databaseName: '',
+  seeded: false,
+};
+
+function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string') return (raw as T) ?? fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function toIso(val: unknown): string {
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val === 'string' && val) return val;
+  return new Date().toISOString();
+}
+
+function mapUserRow(r: RowDataPacket): StoredUserRecord {
+  return {
+    uid: String(r.uid),
+    displayName: String(r.display_name),
+    publicAlias: String(r.public_alias),
+    email: String(r.email),
+    passwordHash: r.password_hash ? String(r.password_hash) : null,
+    role: r.role,
+    status: r.status,
+    school: String(r.school || ''),
+    county: String(r.county || 'Nairobi'),
+    gradeFocus: String(r.grade_focus || 'Grade 7'),
+    avatarColor: String(r.avatar_color || '#6D28D9'),
+    activeStudentCount: Number(r.active_student_count || 0),
+    xp: Number(r.xp || 0),
+    level: Number(r.level || 1),
+    streakDays: Number(r.streak_days || 0),
+    soundEnabled: Boolean(r.sound_enabled),
+    reducedMotion: Boolean(r.reduced_motion),
+    theme: r.theme === 'dark' ? 'dark' : 'light',
+    showOnLeaderboards: Boolean(r.show_on_leaderboards),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export function stripPasswordHash(user: StoredUserRecord): UserProfile {
+  const { passwordHash: _ignored, ...safeProfile } = user;
+  return safeProfile;
+}
+
+export function getTalkSasaDbStatus(): TalkSasaDbStatus {
+  return { ...dbStatus };
+}
+
+function seedMemoryDefaults() {
+  if (!mem.users.has('superadmin_talksasa_root')) {
+    const now = new Date().toISOString();
+    mem.users.set('superadmin_talksasa_root', {
+      uid: 'superadmin_talksasa_root',
+      displayName: 'EduQuiz Super Administrator',
+      publicAlias: 'SuperAdmin',
+      email: SUPERADMIN_EMAIL,
+      passwordHash: null,
+      role: 'admin',
+      status: 'active',
+      school: 'EduSmart Systems',
+      county: 'Nairobi',
+      gradeFocus: 'Grade 7',
+      avatarColor: '#6D28D9',
+      activeStudentCount: 0,
+      xp: 0,
+      level: 1,
+      streakDays: 0,
+      soundEnabled: true,
+      reducedMotion: false,
+      theme: 'light',
+      showOnLeaderboards: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  for (const node of SEED_CURRICULUM_NODES) {
+    if (!mem.curriculum.has(node.id)) mem.curriculum.set(node.id, node);
+  }
+  for (const promo of SEED_PROMO_MEDIA) {
+    if (!mem.promoMedia.has(promo.id)) mem.promoMedia.set(promo.id, promo);
+  }
+  if (mem.auditLogs.length === 0) {
+    mem.auditLogs.push({
+      id: 'log_talksasa_seed_init',
+      actorId: 'superadmin_talksasa_root',
+      actorEmail: SUPERADMIN_EMAIL,
+      action: 'TALKSASA_DB_INITIALIZED',
+      targetType: 'platformConfig',
+      targetId: 'global',
+      summary: 'Initialized and seeded EduQuiz settings, CBC curriculum, and EduSmart showcase.',
+      createdAt: new Date().toISOString(),
+    });
+  }
+}
+
+/**
+ * Initializes the TalkSasa MySQL/MariaDB connection pool, applies idempotent schema DDL,
+ * and seeds all baseline settings, Super Admin shell, CBC curriculum, and promotional items.
+ */
+export async function initAndSeedTalkSasaDb(): Promise<TalkSasaDbStatus> {
+  const host = (process.env.TALKSASA_DB_HOST || '').trim();
+  const port = Number(process.env.TALKSASA_DB_PORT || 3306);
+  const database = (process.env.TALKSASA_DB_NAME || '').trim();
+  const user = (process.env.TALKSASA_DB_USER || '').trim();
+  const password = process.env.TALKSASA_DB_PASSWORD || '';
+  const useSsl = String(process.env.TALKSASA_DB_SSL || '').toLowerCase() === 'true';
+
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!host || !database || !user) {
+    if (isProd) {
+      throw new Error(
+        'TalkSasa MySQL database credentials are required in production. Configure TALKSASA_DB_HOST, TALKSASA_DB_NAME, TALKSASA_DB_USER, and TALKSASA_DB_PASSWORD.'
+      );
+    }
+    seedMemoryDefaults();
+    dbStatus = {
+      provider: 'TalkSasa MySQL',
+      mode: 'preview_memory_awaiting_talksasa_env',
+      connected: false,
+      hostConfigured: false,
+      databaseName: database || '(set TALKSASA_DB_NAME)',
+      seeded: true,
+    };
+    console.log('[TalkSasa DB] TALKSASA_DB_HOST not set in dev preview; running seeded preview store until TalkSasa MySQL credentials are configured.');
+    return dbStatus;
+  }
+
+  pool = mysql.createPool({
+    host,
+    port,
+    database,
+    user,
+    password,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    charset: 'utf8mb4',
+    ...(useSsl ? { ssl: { rejectUnauthorized: true } } : {}),
+  });
+
+  // Verify connectivity and run idempotent schema creation
+  await pool.query('SELECT 1');
+  for (const ddl of SCHEMA_STATEMENTS) {
+    await pool.execute(ddl);
+  }
+
+  // Idempotent seed: platform_config
+  await pool.execute(
+    `INSERT IGNORE INTO platform_config (id, default_monthly_ai_limit, max_students_per_teacher, max_live_participants, maintenance_mode, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    ['global', DEFAULT_CONFIG.defaultMonthlyAiLimit, DEFAULT_CONFIG.maxStudentsPerTeacher, DEFAULT_CONFIG.maxLiveParticipants, 0, 'talksasa_seed']
+  );
+
+  // Idempotent seed: Super Admin user record (password hash set via first-run claim or SUPERADMIN_PASSWORD env)
+  await pool.execute(
+    `INSERT IGNORE INTO users (
+      uid, display_name, public_alias, email, password_hash, role, status,
+      school, county, grade_focus, avatar_color, active_student_count, xp, level, streak_days,
+      sound_enabled, reduced_motion, theme, show_on_leaderboards
+    ) VALUES (?, ?, ?, ?, NULL, 'admin', 'active', 'EduSmart Systems', 'Nairobi', 'Grade 7', '#6D28D9', 0, 0, 1, 0, 1, 0, 'light', 0)`,
+    ['superadmin_talksasa_root', 'EduQuiz Super Administrator', 'SuperAdmin', SUPERADMIN_EMAIL]
+  );
+
+  // Idempotent seed: CBC curriculum nodes
+  for (const n of SEED_CURRICULUM_NODES) {
+    await pool.execute(
+      `INSERT IGNORE INTO curriculum_nodes (id, grade, grade_band, learning_area, strand, sub_strand, learning_outcome, verification_status, source_note, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [n.id, n.grade, n.gradeBand, n.learningArea, n.strand, n.subStrand, n.learningOutcome, n.verificationStatus, n.sourceNote || '', 'talksasa_seed']
+    );
+  }
+
+  // Idempotent seed: EduSmart promotional media
+  for (const p of SEED_PROMO_MEDIA) {
+    await pool.execute(
+      `INSERT IGNORE INTO promo_media (id, type, title, subtitle, description, media_url, destination_url, cta_label, display_order, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [p.id, p.type, p.title, p.subtitle || '', p.description, p.mediaUrl || '', p.destinationUrl || '', p.ctaLabel || '', p.order, p.active ? 1 : 0]
+    );
+  }
+
+  // Idempotent seed: initial audit entry
+  await pool.execute(
+    `INSERT IGNORE INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ['log_talksasa_seed_init', 'superadmin_talksasa_root', SUPERADMIN_EMAIL, 'TALKSASA_DB_INITIALIZED', 'platformConfig', 'global', 'Initialized and seeded EduQuiz schema and settings on TalkSasa hosting database.']
+  );
+
+  dbStatus = {
+    provider: 'TalkSasa MySQL',
+    mode: 'talksasa_mysql',
+    connected: true,
+    hostConfigured: true,
+    databaseName: database,
+    seeded: true,
+  };
+  console.log(`[TalkSasa DB] Connected and seeded TalkSasa MySQL database "${database}" on ${host}:${port}.`);
+  return dbStatus;
+}
+
+// ============================================================================
+// REPOSITORY OPERATIONS (STRICTLY PARAMETERIZED MYSQL QUERIES)
+// ============================================================================
+
+export async function dbFindUserByEmail(email: string): Promise<StoredUserRecord | null> {
+  const clean = email.trim().toLowerCase();
+  if (!pool) {
+    for (const u of mem.users.values()) {
+      if (u.email.toLowerCase() === clean) return { ...u };
+    }
+    return null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [clean]);
+  return rows.length > 0 ? mapUserRow(rows[0]) : null;
+}
+
+export async function dbFindUserByUid(uid: string): Promise<StoredUserRecord | null> {
+  if (!pool) {
+    const u = mem.users.get(uid);
+    return u ? { ...u } : null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users WHERE uid = ? LIMIT 1', [uid]);
+  return rows.length > 0 ? mapUserRow(rows[0]) : null;
+}
+
+export async function dbCreateUser(user: StoredUserRecord): Promise<StoredUserRecord> {
+  const now = new Date().toISOString();
+  const record: StoredUserRecord = { ...user, createdAt: now, updatedAt: now };
+  if (!pool) {
+    mem.users.set(record.uid, record);
+    return { ...record };
+  }
+  await pool.execute(
+    `INSERT INTO users (
+      uid, display_name, public_alias, email, password_hash, role, status,
+      school, county, grade_focus, avatar_color, active_student_count, xp, level, streak_days,
+      sound_enabled, reduced_motion, theme, show_on_leaderboards
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.uid,
+      record.displayName,
+      record.publicAlias || record.displayName.slice(0, 20),
+      record.email.toLowerCase(),
+      record.passwordHash,
+      record.role,
+      record.status,
+      record.school || '',
+      record.county || 'Nairobi',
+      record.gradeFocus || 'Grade 7',
+      record.avatarColor || '#6D28D9',
+      record.activeStudentCount || 0,
+      record.xp || 0,
+      record.level || 1,
+      record.streakDays || 0,
+      record.soundEnabled ? 1 : 0,
+      record.reducedMotion ? 1 : 0,
+      record.theme === 'dark' ? 'dark' : 'light',
+      record.showOnLeaderboards !== false ? 1 : 0,
+    ]
+  );
+  return record;
+}
+
+export async function dbUpdateUserPasswordHash(uid: string, passwordHash: string): Promise<void> {
+  if (!pool) {
+    const u = mem.users.get(uid);
+    if (u) {
+      u.passwordHash = passwordHash;
+      u.updatedAt = new Date().toISOString();
+    }
+    return;
+  }
+  await pool.execute('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?', [
+    passwordHash,
+    uid,
+  ]);
+}
+
+export async function dbUpdateUserPreferences(
+  uid: string,
+  updates: Partial<
+    Pick<
+      UserProfile,
+      'displayName' | 'publicAlias' | 'school' | 'county' | 'gradeFocus' | 'avatarColor' | 'soundEnabled' | 'reducedMotion' | 'theme' | 'showOnLeaderboards'
+    >
+  >
+): Promise<UserProfile | null> {
+  const existing = await dbFindUserByUid(uid);
+  if (!existing) return null;
+
+  const merged: StoredUserRecord = {
+    ...existing,
+    displayName: updates.displayName !== undefined ? updates.displayName.trim().slice(0, 80) : existing.displayName,
+    publicAlias: updates.publicAlias !== undefined ? updates.publicAlias.trim().slice(0, 40) : existing.publicAlias,
+    school: updates.school !== undefined ? updates.school.trim().slice(0, 120) : existing.school,
+    county: updates.county !== undefined ? updates.county.trim().slice(0, 60) : existing.county,
+    gradeFocus: updates.gradeFocus !== undefined ? updates.gradeFocus.trim().slice(0, 40) : existing.gradeFocus,
+    avatarColor: updates.avatarColor !== undefined ? updates.avatarColor.trim().slice(0, 32) : existing.avatarColor,
+    soundEnabled: updates.soundEnabled !== undefined ? Boolean(updates.soundEnabled) : existing.soundEnabled,
+    reducedMotion: updates.reducedMotion !== undefined ? Boolean(updates.reducedMotion) : existing.reducedMotion,
+    theme: updates.theme === 'dark' ? 'dark' : updates.theme === 'light' ? 'light' : existing.theme,
+    showOnLeaderboards:
+      updates.showOnLeaderboards !== undefined ? Boolean(updates.showOnLeaderboards) : existing.showOnLeaderboards,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (!pool) {
+    mem.users.set(uid, merged);
+    return stripPasswordHash(merged);
+  }
+
+  await pool.execute(
+    `UPDATE users SET
+      display_name = ?, public_alias = ?, school = ?, county = ?, grade_focus = ?,
+      avatar_color = ?, sound_enabled = ?, reduced_motion = ?, theme = ?, show_on_leaderboards = ?,
+      updated_at = CURRENT_TIMESTAMP
+     WHERE uid = ?`,
+    [
+      merged.displayName,
+      merged.publicAlias || '',
+      merged.school || '',
+      merged.county || 'Nairobi',
+      merged.gradeFocus || 'Grade 7',
+      merged.avatarColor || '#6D28D9',
+      merged.soundEnabled ? 1 : 0,
+      merged.reducedMotion ? 1 : 0,
+      merged.theme,
+      merged.showOnLeaderboards !== false ? 1 : 0,
+      uid,
+    ]
+  );
+  return stripPasswordHash(merged);
+}
+
+export async function dbListAllUsers(): Promise<UserProfile[]> {
+  if (!pool) {
+    return Array.from(mem.users.values()).map(stripPasswordHash);
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM users ORDER BY created_at DESC');
+  return rows.map((r) => stripPasswordHash(mapUserRow(r)));
+}
+
+export async function dbAdminUpdateUserRoleOrStatus(
+  targetUid: string,
+  updates: { role?: UserProfile['role']; status?: 'active' | 'suspended' }
+): Promise<UserProfile | null> {
+  const existing = await dbFindUserByUid(targetUid);
+  if (!existing) return null;
+
+  const nextRole = updates.role || existing.role;
+  const nextStatus = updates.status || existing.status;
+
+  if (!pool) {
+    existing.role = nextRole;
+    existing.status = nextStatus;
+    existing.updatedAt = new Date().toISOString();
+    mem.users.set(targetUid, existing);
+    return stripPasswordHash(existing);
+  }
+
+  await pool.execute('UPDATE users SET role = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?', [
+    nextRole,
+    nextStatus,
+    targetUid,
+  ]);
+  return stripPasswordHash({ ...existing, role: nextRole, status: nextStatus });
+}
+
+export async function dbUpdateStudentProgress(uid: string, xpDelta: number): Promise<void> {
+  const existing = await dbFindUserByUid(uid);
+  if (!existing) return;
+  const nextXp = Math.max(0, existing.xp + xpDelta);
+  const nextLevel = Math.max(1, Math.floor(nextXp / 500) + 1);
+  const nextStreak = Math.max(1, existing.streakDays + 1);
+  if (!pool) {
+    existing.xp = nextXp;
+    existing.level = nextLevel;
+    existing.streakDays = nextStreak;
+    existing.updatedAt = new Date().toISOString();
+    mem.users.set(uid, existing);
+    return;
+  }
+  await pool.execute(
+    'UPDATE users SET xp = ?, level = ?, streak_days = ?, updated_at = CURRENT_TIMESTAMP WHERE uid = ?',
+    [nextXp, nextLevel, nextStreak, uid]
+  );
+}
+
+// --- Audit Logs ---
+
+export async function dbWriteAuditLog(entry: AuditLogEntry): Promise<void> {
+  const now = new Date().toISOString();
+  const safe: AuditLogEntry = {
+    id: entry.id,
+    actorId: entry.actorId,
+    actorEmail: entry.actorEmail,
+    action: entry.action.slice(0, 80),
+    targetType: entry.targetType.slice(0, 60),
+    targetId: entry.targetId.slice(0, 128),
+    summary: entry.summary.slice(0, 300),
+    createdAt: now,
+  };
+  if (!pool) {
+    mem.auditLogs.unshift(safe);
+    if (mem.auditLogs.length > 500) mem.auditLogs.length = 500;
+    return;
+  }
+  await pool.execute(
+    `INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [safe.id, safe.actorId, safe.actorEmail, safe.action, safe.targetType, safe.targetId, safe.summary]
+  );
+}
+
+export async function dbListAuditLogs(): Promise<AuditLogEntry[]> {
+  if (!pool) {
+    return [...mem.auditLogs];
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 200'
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    actorId: String(r.actor_id),
+    actorEmail: String(r.actor_email),
+    action: String(r.action),
+    targetType: String(r.target_type),
+    targetId: String(r.target_id),
+    summary: String(r.summary),
+    createdAt: toIso(r.created_at),
+  }));
+}
+
+// --- Platform Config ---
+
+export async function dbGetPlatformConfig(): Promise<PlatformConfig> {
+  if (!pool) {
+    return { ...mem.config };
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM platform_config WHERE id = ? LIMIT 1', ['global']);
+  if (rows.length === 0) return { ...DEFAULT_CONFIG };
+  const r = rows[0];
+  return {
+    defaultMonthlyAiLimit: Number(r.default_monthly_ai_limit ?? 20),
+    maxStudentsPerTeacher: Number(r.max_students_per_teacher ?? 50),
+    maxLiveParticipants: Number(r.max_live_participants ?? 50),
+    maintenanceMode: Boolean(r.maintenance_mode),
+    updatedBy: r.updated_by ? String(r.updated_by) : undefined,
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export async function dbSavePlatformConfig(config: PlatformConfig, actorUid: string): Promise<PlatformConfig> {
+  const safe: PlatformConfig = {
+    defaultMonthlyAiLimit: Math.max(0, Math.min(500, Number(config.defaultMonthlyAiLimit) || 20)),
+    maxStudentsPerTeacher: Math.max(1, Math.min(50, Number(config.maxStudentsPerTeacher) || 50)),
+    maxLiveParticipants: Math.max(1, Math.min(50, Number(config.maxLiveParticipants) || 50)),
+    maintenanceMode: Boolean(config.maintenanceMode),
+    updatedBy: actorUid,
+    updatedAt: new Date().toISOString(),
+  };
+  if (!pool) {
+    mem.config = safe;
+    return safe;
+  }
+  await pool.execute(
+    `INSERT INTO platform_config (id, default_monthly_ai_limit, max_students_per_teacher, max_live_participants, maintenance_mode, updated_by)
+     VALUES ('global', ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       default_monthly_ai_limit = VALUES(default_monthly_ai_limit),
+       max_students_per_teacher = VALUES(max_students_per_teacher),
+       max_live_participants = VALUES(max_live_participants),
+       maintenance_mode = VALUES(maintenance_mode),
+       updated_by = VALUES(updated_by)`,
+    [safe.defaultMonthlyAiLimit, safe.maxStudentsPerTeacher, safe.maxLiveParticipants, safe.maintenanceMode ? 1 : 0, actorUid]
+  );
+  return safe;
+}
+
+// --- Classes & Memberships (Strict 50 Active Learners / Teacher Cap) ---
+
+function mapClassRow(r: RowDataPacket): TeacherClass {
+  return {
+    id: String(r.id),
+    teacherId: String(r.teacher_id),
+    teacherName: String(r.teacher_name),
+    name: String(r.name),
+    grade: String(r.grade),
+    learningArea: String(r.learning_area),
+    inviteCode: String(r.invite_code),
+    activeCount: Number(r.active_count || 0),
+    competitionsEnabled: Boolean(r.competitions_enabled),
+    showRankings: Boolean(r.show_rankings),
+    archived: Boolean(r.archived),
+    createdAt: toIso(r.created_at),
+  };
+}
+
+function mapMembershipRow(r: RowDataPacket): ClassMembership {
+  return {
+    id: String(r.id),
+    classId: String(r.class_id),
+    teacherId: String(r.teacher_id),
+    studentId: String(r.student_id),
+    studentName: String(r.student_name),
+    grade: String(r.grade),
+    learningArea: String(r.learning_area),
+    status: r.status === 'inactive' ? 'inactive' : 'active',
+    createdAt: toIso(r.created_at),
+  };
+}
+
+export async function dbListClasses(user: UserProfile): Promise<TeacherClass[]> {
+  if (!pool) {
+    const list = Array.from(mem.classes.values());
+    return user.role === 'admin' ? list : list.filter((c) => c.teacherId === user.uid);
+  }
+  const [rows] =
+    user.role === 'admin'
+      ? await pool.execute<RowDataPacket[]>('SELECT * FROM classes ORDER BY created_at DESC')
+      : await pool.execute<RowDataPacket[]>('SELECT * FROM classes WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid]);
+  return rows.map(mapClassRow);
+}
+
+export async function dbGetClassById(classId: string): Promise<TeacherClass | null> {
+  if (!pool) {
+    const c = mem.classes.get(classId);
+    return c ? { ...c } : null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM classes WHERE id = ? LIMIT 1', [classId]);
+  return rows.length > 0 ? mapClassRow(rows[0]) : null;
+}
+
+export async function dbGetClassByInviteCode(code: string): Promise<TeacherClass | null> {
+  const clean = code.trim().toUpperCase();
+  if (!pool) {
+    for (const c of mem.classes.values()) {
+      if (c.inviteCode.toUpperCase() === clean && !c.archived) return { ...c };
+    }
+    return null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT * FROM classes WHERE UPPER(invite_code) = ? AND archived = 0 LIMIT 1',
+    [clean]
+  );
+  return rows.length > 0 ? mapClassRow(rows[0]) : null;
+}
+
+export async function dbCreateClass(cls: TeacherClass): Promise<TeacherClass> {
+  const record: TeacherClass = { ...cls, createdAt: new Date().toISOString() };
+  if (!pool) {
+    mem.classes.set(record.id, record);
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO classes (id, teacher_id, teacher_name, name, grade, learning_area, invite_code, active_count, competitions_enabled, show_rankings, archived)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.id,
+      record.teacherId,
+      record.teacherName,
+      record.name,
+      record.grade,
+      record.learningArea,
+      record.inviteCode,
+      record.activeCount,
+      record.competitionsEnabled ? 1 : 0,
+      record.showRankings ? 1 : 0,
+      record.archived ? 1 : 0,
+    ]
+  );
+  return record;
+}
+
+export async function dbUpdateClass(
+  classId: string,
+  updates: Partial<Pick<TeacherClass, 'name' | 'grade' | 'learningArea' | 'competitionsEnabled' | 'showRankings' | 'archived'>>
+): Promise<TeacherClass | null> {
+  const existing = await dbGetClassById(classId);
+  if (!existing) return null;
+  const merged: TeacherClass = {
+    ...existing,
+    name: updates.name !== undefined ? updates.name.trim().slice(0, 100) : existing.name,
+    grade: updates.grade !== undefined ? updates.grade : existing.grade,
+    learningArea: updates.learningArea !== undefined ? updates.learningArea : existing.learningArea,
+    competitionsEnabled: updates.competitionsEnabled !== undefined ? Boolean(updates.competitionsEnabled) : existing.competitionsEnabled,
+    showRankings: updates.showRankings !== undefined ? Boolean(updates.showRankings) : existing.showRankings,
+    archived: updates.archived !== undefined ? Boolean(updates.archived) : existing.archived,
+  };
+  if (!pool) {
+    mem.classes.set(classId, merged);
+    return merged;
+  }
+  await pool.execute(
+    `UPDATE classes SET name = ?, grade = ?, learning_area = ?, competitions_enabled = ?, show_rankings = ?, archived = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    [merged.name, merged.grade, merged.learningArea, merged.competitionsEnabled ? 1 : 0, merged.showRankings ? 1 : 0, merged.archived ? 1 : 0, classId]
+  );
+  return merged;
+}
+
+export async function dbListMemberships(user: UserProfile): Promise<ClassMembership[]> {
+  if (!pool) {
+    const list = Array.from(mem.memberships.values());
+    if (user.role === 'admin') return list;
+    if (user.role === 'student') return list.filter((m) => m.studentId === user.uid);
+    return list.filter((m) => m.teacherId === user.uid);
+  }
+  const [rows] =
+    user.role === 'admin'
+      ? await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships ORDER BY created_at DESC')
+      : user.role === 'student'
+        ? await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE student_id = ? ORDER BY created_at DESC', [user.uid])
+        : await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid]);
+  return rows.map(mapMembershipRow);
+}
+
+async function recountTeacherAndClassActive(teacherId: string, classId: string): Promise<void> {
+  if (!pool) {
+    let teacherActive = 0;
+    let classActive = 0;
+    for (const m of mem.memberships.values()) {
+      if (m.status === 'active') {
+        if (m.teacherId === teacherId) teacherActive += 1;
+        if (m.classId === classId) classActive += 1;
+      }
+    }
+    const teacher = mem.users.get(teacherId);
+    if (teacher) teacher.activeStudentCount = teacherActive;
+    const cls = mem.classes.get(classId);
+    if (cls) cls.activeCount = classActive;
+    return;
+  }
+  const [[tRow]] = await pool.execute<RowDataPacket[]>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = ? AND status = 'active'",
+    [teacherId]
+  );
+  const [[cRow]] = await pool.execute<RowDataPacket[]>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE class_id = ? AND status = 'active'",
+    [classId]
+  );
+  await pool.execute('UPDATE users SET active_student_count = ? WHERE uid = ?', [Number(tRow?.cnt || 0), teacherId]);
+  await pool.execute('UPDATE classes SET active_count = ? WHERE id = ?', [Number(cRow?.cnt || 0), classId]);
+}
+
+export async function dbCountTeacherActiveStudents(teacherId: string): Promise<number> {
+  if (!pool) {
+    let count = 0;
+    for (const m of mem.memberships.values()) {
+      if (m.teacherId === teacherId && m.status === 'active') count += 1;
+    }
+    return count;
+  }
+  const [[row]] = await pool.execute<RowDataPacket[]>(
+    "SELECT COUNT(*) AS cnt FROM class_memberships WHERE teacher_id = ? AND status = 'active'",
+    [teacherId]
+  );
+  return Number(row?.cnt || 0);
+}
+
+export async function dbAddMembership(membership: ClassMembership): Promise<ClassMembership> {
+  const record: ClassMembership = { ...membership, createdAt: new Date().toISOString() };
+  if (!pool) {
+    mem.memberships.set(record.id, record);
+    await recountTeacherAndClassActive(record.teacherId, record.classId);
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO class_memberships (id, class_id, teacher_id, student_id, student_name, grade, learning_area, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE status = VALUES(status), student_name = VALUES(student_name), updated_at = CURRENT_TIMESTAMP`,
+    [record.id, record.classId, record.teacherId, record.studentId, record.studentName, record.grade, record.learningArea, record.status]
+  );
+  await recountTeacherAndClassActive(record.teacherId, record.classId);
+  return record;
+}
+
+export async function dbGetMembershipById(id: string): Promise<ClassMembership | null> {
+  if (!pool) {
+    const m = mem.memberships.get(id);
+    return m ? { ...m } : null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM class_memberships WHERE id = ? LIMIT 1', [id]);
+  return rows.length > 0 ? mapMembershipRow(rows[0]) : null;
+}
+
+export async function dbUpdateMembershipStatus(
+  id: string,
+  nextStatus: 'active' | 'inactive'
+): Promise<ClassMembership | null> {
+  const existing = await dbGetMembershipById(id);
+  if (!existing) return null;
+  if (!pool) {
+    existing.status = nextStatus;
+    mem.memberships.set(id, existing);
+    await recountTeacherAndClassActive(existing.teacherId, existing.classId);
+    return existing;
+  }
+  await pool.execute('UPDATE class_memberships SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [nextStatus, id]);
+  await recountTeacherAndClassActive(existing.teacherId, existing.classId);
+  return { ...existing, status: nextStatus };
+}
+
+// --- Curriculum Nodes ---
+
+export async function dbListCurriculumNodes(): Promise<CurriculumNode[]> {
+  if (!pool) {
+    return Array.from(mem.curriculum.values());
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM curriculum_nodes ORDER BY grade, learning_area');
+  return rows.map((r) => ({
+    id: String(r.id),
+    grade: String(r.grade),
+    gradeBand: r.grade_band,
+    learningArea: String(r.learning_area),
+    strand: String(r.strand),
+    subStrand: String(r.sub_strand),
+    learningOutcome: String(r.learning_outcome),
+    verificationStatus: r.verification_status,
+    sourceNote: String(r.source_note || ''),
+    updatedBy: String(r.updated_by || 'talksasa_seed'),
+    updatedAt: toIso(r.updated_at),
+  }));
+}
+
+export async function dbSaveCurriculumNode(node: CurriculumNode): Promise<CurriculumNode> {
+  const record: CurriculumNode = { ...node, updatedAt: new Date().toISOString() };
+  if (!pool) {
+    mem.curriculum.set(record.id, record);
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO curriculum_nodes (id, grade, grade_band, learning_area, strand, sub_strand, learning_outcome, verification_status, source_note, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       grade = VALUES(grade), grade_band = VALUES(grade_band), learning_area = VALUES(learning_area),
+       strand = VALUES(strand), sub_strand = VALUES(sub_strand), learning_outcome = VALUES(learning_outcome),
+       verification_status = VALUES(verification_status), source_note = VALUES(source_note), updated_by = VALUES(updated_by)`,
+    [
+      record.id,
+      record.grade,
+      record.gradeBand,
+      record.learningArea,
+      record.strand,
+      record.subStrand,
+      record.learningOutcome,
+      record.verificationStatus,
+      record.sourceNote || '',
+      record.updatedBy,
+    ]
+  );
+  return record;
+}
+
+// --- Quizzes & Versions ---
+
+function mapQuizRow(r: RowDataPacket): Quiz {
+  return {
+    id: String(r.id),
+    ownerId: String(r.owner_id),
+    ownerName: String(r.owner_name),
+    title: String(r.title),
+    description: String(r.description || ''),
+    grade: String(r.grade),
+    gradeBand: r.grade_band,
+    learningArea: String(r.learning_area),
+    strand: String(r.strand || ''),
+    subStrand: String(r.sub_strand || ''),
+    learningOutcome: r.learning_outcome ? String(r.learning_outcome) : '',
+    difficulty: r.difficulty,
+    language: r.language,
+    libraryScope: r.library_scope,
+    moderationStatus: r.moderation_status,
+    reviewNotes: r.review_notes ? String(r.review_notes) : undefined,
+    reviewedBy: r.reviewed_by ? String(r.reviewed_by) : undefined,
+    version: Number(r.version || 1),
+    aiGenerated: Boolean(r.ai_generated),
+    questionCount: Number(r.question_count || 0),
+    questions: safeJsonParse<Quiz['questions']>(r.questions_json, []),
+    isSamplePreview: Boolean(r.is_sample_preview),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export async function dbGetQuizById(id: string): Promise<Quiz | null> {
+  if (!pool) {
+    const q = mem.quizzes.get(id);
+    return q ? { ...q } : null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM quizzes WHERE id = ? LIMIT 1', [id]);
+  return rows.length > 0 ? mapQuizRow(rows[0]) : null;
+}
+
+export async function dbListPrivateQuizzes(ownerId: string): Promise<Quiz[]> {
+  if (!pool) {
+    return Array.from(mem.quizzes.values()).filter((q) => q.ownerId === ownerId);
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC', [ownerId]);
+  return rows.map(mapQuizRow);
+}
+
+export async function dbListApprovedSharedQuizzes(): Promise<Quiz[]> {
+  if (!pool) {
+    return Array.from(mem.quizzes.values()).filter((q) => q.libraryScope === 'shared' && q.moderationStatus === 'approved');
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    "SELECT * FROM quizzes WHERE library_scope = 'shared' AND moderation_status = 'approved' ORDER BY updated_at DESC"
+  );
+  return rows.map(mapQuizRow);
+}
+
+export async function dbListPendingReviewQuizzes(): Promise<Quiz[]> {
+  if (!pool) {
+    return Array.from(mem.quizzes.values()).filter((q) => q.moderationStatus === 'pending_review');
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    "SELECT * FROM quizzes WHERE moderation_status = 'pending_review' ORDER BY updated_at DESC"
+  );
+  return rows.map(mapQuizRow);
+}
+
+export async function dbSaveQuizWithVersion(quiz: Quiz): Promise<Quiz> {
+  const now = new Date().toISOString();
+  const record: Quiz = { ...quiz, updatedAt: now, createdAt: quiz.createdAt || now };
+  const versionId = `${record.id}_v${record.version}`;
+  if (!pool) {
+    mem.quizzes.set(record.id, record);
+    mem.quizVersions.set(versionId, {
+      id: versionId,
+      quizId: record.id,
+      ownerId: record.ownerId,
+      version: record.version,
+      title: record.title,
+      questions: record.questions,
+      createdAt: now,
+    });
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO quizzes (
+      id, owner_id, owner_name, title, description, grade, grade_band, learning_area, strand, sub_strand,
+      learning_outcome, difficulty, language, library_scope, moderation_status, review_notes, reviewed_by,
+      version, ai_generated, question_count, questions_json, is_sample_preview
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE
+      title = VALUES(title), description = VALUES(description), grade = VALUES(grade), grade_band = VALUES(grade_band),
+      learning_area = VALUES(learning_area), strand = VALUES(strand), sub_strand = VALUES(sub_strand),
+      learning_outcome = VALUES(learning_outcome), difficulty = VALUES(difficulty), language = VALUES(language),
+      library_scope = VALUES(library_scope), moderation_status = VALUES(moderation_status),
+      version = VALUES(version), question_count = VALUES(question_count), questions_json = VALUES(questions_json)`,
+    [
+      record.id,
+      record.ownerId,
+      record.ownerName,
+      record.title,
+      record.description || '',
+      record.grade,
+      record.gradeBand,
+      record.learningArea,
+      record.strand || '',
+      record.subStrand || '',
+      record.learningOutcome || '',
+      record.difficulty,
+      record.language,
+      record.libraryScope,
+      record.moderationStatus,
+      record.reviewNotes || null,
+      record.reviewedBy || null,
+      record.version,
+      record.aiGenerated ? 1 : 0,
+      record.questionCount,
+      JSON.stringify(record.questions),
+      record.isSamplePreview ? 1 : 0,
+    ]
+  );
+  await pool.execute(
+    `INSERT INTO quiz_versions (id, quiz_id, owner_id, version, title, questions_json)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE title = VALUES(title), questions_json = VALUES(questions_json)`,
+    [versionId, record.id, record.ownerId, record.version, record.title, JSON.stringify(record.questions)]
+  );
+  return record;
+}
+
+export async function dbModerateQuiz(
+  quizId: string,
+  reviewerUid: string,
+  decision: 'approved' | 'rejected' | 'changes_requested',
+  reviewNotes: string
+): Promise<void> {
+  const nextScope = decision === 'rejected' ? 'private' : 'shared';
+  if (!pool) {
+    const q = mem.quizzes.get(quizId);
+    if (q) {
+      q.moderationStatus = decision;
+      q.reviewNotes = reviewNotes;
+      q.reviewedBy = reviewerUid;
+      q.libraryScope = nextScope;
+      q.updatedAt = new Date().toISOString();
+    }
+    return;
+  }
+  await pool.execute(
+    `UPDATE quizzes SET moderation_status = ?, review_notes = ?, reviewed_by = ?, library_scope = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    [decision, reviewNotes, reviewerUid, nextScope, quizId]
+  );
+}
+
+export async function dbDeleteQuiz(quizId: string): Promise<void> {
+  if (!pool) {
+    mem.quizzes.delete(quizId);
+    return;
+  }
+  await pool.execute('DELETE FROM quizzes WHERE id = ?', [quizId]);
+}
+
+// --- Assignments, Attempts & Badges ---
+
+function mapAssignmentRow(r: RowDataPacket): Assignment {
+  return {
+    id: String(r.id),
+    teacherId: String(r.teacher_id),
+    teacherName: String(r.teacher_name),
+    classId: String(r.class_id),
+    className: String(r.class_name),
+    assignedStudentIds: safeJsonParse<string[]>(r.assigned_student_ids_json, []),
+    quizId: String(r.quiz_id),
+    quizVersion: Number(r.quiz_version || 1),
+    title: String(r.title),
+    instructions: String(r.instructions || ''),
+    mode: r.mode,
+    grade: String(r.grade),
+    learningArea: String(r.learning_area),
+    openDate: String(r.open_date || ''),
+    dueDate: String(r.due_date || ''),
+    timeLimitMinutes: Number(r.time_limit_minutes || 0),
+    maxAttempts: Number(r.max_attempts || 1),
+    randomizeQuestions: Boolean(r.randomize_questions),
+    randomizeAnswers: Boolean(r.randomize_answers),
+    allowReview: Boolean(r.allow_review),
+    studentQuestions: safeJsonParse<Assignment['studentQuestions']>(r.student_questions_json, []),
+    encryptedAnswerKey: String(r.encrypted_answer_key),
+    status: r.status,
+    createdAt: toIso(r.created_at),
+  };
+}
+
+export async function dbCreateAssignment(assignment: Assignment): Promise<Assignment> {
+  const record: Assignment = { ...assignment, createdAt: new Date().toISOString() };
+  if (!pool) {
+    mem.assignments.set(record.id, record);
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO assignments (
+      id, teacher_id, teacher_name, class_id, class_name, assigned_student_ids_json, quiz_id, quiz_version,
+      title, instructions, mode, grade, learning_area, open_date, due_date, time_limit_minutes, max_attempts,
+      randomize_questions, randomize_answers, allow_review, student_questions_json, encrypted_answer_key, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.id,
+      record.teacherId,
+      record.teacherName || '',
+      record.classId,
+      record.className,
+      JSON.stringify(record.assignedStudentIds || []),
+      record.quizId,
+      record.quizVersion,
+      record.title,
+      record.instructions || '',
+      record.mode,
+      record.grade,
+      record.learningArea,
+      record.openDate || '',
+      record.dueDate || '',
+      record.timeLimitMinutes ?? 0,
+      record.maxAttempts,
+      record.randomizeQuestions ? 1 : 0,
+      record.randomizeAnswers ? 1 : 0,
+      record.allowReview ? 1 : 0,
+      JSON.stringify(record.studentQuestions),
+      record.encryptedAnswerKey,
+      record.status,
+    ]
+  );
+  return record;
+}
+
+export async function dbListAssignments(user: UserProfile): Promise<Assignment[]> {
+  if (!pool) {
+    const all = Array.from(mem.assignments.values());
+    if (user.role === 'admin') return all;
+    if (user.role === 'teacher' || user.role === 'reviewer') return all.filter((a) => a.teacherId === user.uid);
+    return all.filter((a) => a.status === 'active' || a.status === 'closed');
+  }
+  const [rows] =
+    user.role === 'admin'
+      ? await pool.execute<RowDataPacket[]>('SELECT * FROM assignments ORDER BY created_at DESC')
+      : user.role === 'teacher' || user.role === 'reviewer'
+        ? await pool.execute<RowDataPacket[]>('SELECT * FROM assignments WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid])
+        : await pool.execute<RowDataPacket[]>("SELECT * FROM assignments WHERE status IN ('active', 'closed') ORDER BY created_at DESC");
+  return rows.map(mapAssignmentRow);
+}
+
+function mapAttemptRow(r: RowDataPacket): AttemptRecord {
+  return {
+    id: String(r.id),
+    assignmentId: String(r.assignment_id),
+    teacherId: String(r.teacher_id),
+    studentId: String(r.student_id),
+    studentName: String(r.student_name),
+    classId: String(r.class_id),
+    quizId: String(r.quiz_id),
+    quizVersion: Number(r.quiz_version || 1),
+    learningArea: String(r.learning_area),
+    grade: String(r.grade),
+    mode: r.mode,
+    score: Number(r.score || 0),
+    maxScore: Number(r.max_score || 0),
+    percentage: Number(r.percentage || 0),
+    correctCount: Number(r.correct_count || 0),
+    totalQuestions: Number(r.total_questions || 0),
+    xpAwarded: Number(r.xp_awarded || 0),
+    needsTeacherReview: Boolean(r.needs_teacher_review),
+    teacherFeedback: r.teacher_feedback ? String(r.teacher_feedback) : undefined,
+    responses: safeJsonParse<AttemptRecord['responses']>(r.responses_json, []),
+    createdAt: toIso(r.created_at),
+  };
+}
+
+export async function dbCreateAttempt(attempt: AttemptRecord): Promise<AttemptRecord> {
+  const record: AttemptRecord = { ...attempt, createdAt: new Date().toISOString() };
+  if (!pool) {
+    mem.attempts.set(record.id, record);
+    return record;
+  }
+  await pool.execute(
+    `INSERT INTO attempts (
+      id, assignment_id, teacher_id, student_id, student_name, class_id, quiz_id, quiz_version,
+      learning_area, grade, mode, score, max_score, percentage, correct_count, total_questions,
+      xp_awarded, needs_teacher_review, teacher_feedback, responses_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      record.id,
+      record.assignmentId,
+      record.teacherId,
+      record.studentId,
+      record.studentName,
+      record.classId,
+      record.quizId,
+      record.quizVersion ?? 1,
+      record.learningArea || '',
+      record.grade || '',
+      record.mode || 'homework',
+      record.score,
+      record.maxScore,
+      record.percentage,
+      record.correctCount,
+      record.totalQuestions,
+      record.xpAwarded,
+      record.needsTeacherReview ? 1 : 0,
+      record.teacherFeedback || null,
+      JSON.stringify(record.responses),
+    ]
+  );
+  return record;
+}
+
+export async function dbGetAttemptById(id: string): Promise<AttemptRecord | null> {
+  if (!pool) {
+    const a = mem.attempts.get(id);
+    return a ? { ...a } : null;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE id = ? LIMIT 1', [id]);
+  return rows.length > 0 ? mapAttemptRow(rows[0]) : null;
+}
+
+export async function dbListAttempts(user: UserProfile): Promise<AttemptRecord[]> {
+  if (!pool) {
+    const all = Array.from(mem.attempts.values());
+    if (user.role === 'student') return all.filter((a) => a.studentId === user.uid);
+    if (user.role === 'teacher') return all.filter((a) => a.teacherId === user.uid);
+    return all;
+  }
+  const [rows] =
+    user.role === 'student'
+      ? await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE student_id = ? ORDER BY created_at DESC', [user.uid])
+      : user.role === 'teacher'
+        ? await pool.execute<RowDataPacket[]>('SELECT * FROM attempts WHERE teacher_id = ? ORDER BY created_at DESC', [user.uid])
+        : await pool.execute<RowDataPacket[]>('SELECT * FROM attempts ORDER BY created_at DESC');
+  return rows.map(mapAttemptRow);
+}
+
+export async function dbTeacherReviewAttempt(
+  id: string,
+  score: number,
+  percentage: number,
+  teacherFeedback: string
+): Promise<void> {
+  if (!pool) {
+    const a = mem.attempts.get(id);
+    if (a) {
+      a.score = score;
+      a.percentage = percentage;
+      a.needsTeacherReview = false;
+      a.teacherFeedback = teacherFeedback;
+    }
+    return;
+  }
+  await pool.execute(
+    'UPDATE attempts SET score = ?, percentage = ?, needs_teacher_review = 0, teacher_feedback = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+    [score, percentage, teacherFeedback, id]
+  );
+}
+
+export async function dbAddBadge(badge: BadgeRecord): Promise<void> {
+  const record: BadgeRecord = { ...badge, createdAt: new Date().toISOString() };
+  if (!pool) {
+    mem.badges.set(record.id, record);
+    return;
+  }
+  await pool.execute(
+    'INSERT INTO badges (id, student_id, title, description, category) VALUES (?, ?, ?, ?, ?)',
+    [record.id, record.studentId, record.title, record.description, record.category]
+  );
+}
+
+export async function dbListBadges(studentId: string): Promise<BadgeRecord[]> {
+  if (!pool) {
+    return Array.from(mem.badges.values()).filter((b) => b.studentId === studentId);
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM badges WHERE student_id = ? ORDER BY created_at DESC', [studentId]);
+  return rows.map((r) => ({
+    id: String(r.id),
+    studentId: String(r.student_id),
+    title: String(r.title),
+    description: String(r.description),
+    category: r.category,
+    createdAt: toIso(r.created_at),
+  }));
+}
+
+// --- Live Session Records, AI Quotas & Promo Media ---
+
+export async function dbSaveLiveSessionRecord(record: LiveSessionSummary): Promise<void> {
+  const createdAt = typeof record.createdAt === 'string' && record.createdAt ? record.createdAt : new Date().toISOString();
+  if (!pool) {
+    mem.liveRecords.set(record.id, { ...record, createdAt });
+    return;
+  }
+  await pool.execute(
+    `INSERT INTO live_session_records (
+      id, pin, host_id, host_name, quiz_id, quiz_title, grade, learning_area, mode,
+      participant_count, average_accuracy, top_performers_json, ended_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE participant_count = VALUES(participant_count), average_accuracy = VALUES(average_accuracy)`,
+    [
+      record.id,
+      record.pin,
+      record.hostId,
+      record.hostName,
+      record.quizId,
+      record.quizTitle,
+      record.grade || '',
+      record.learningArea || '',
+      record.mode,
+      record.participantCount,
+      record.averageAccuracy,
+      JSON.stringify(record.topPlayers || []),
+      createdAt,
+    ]
+  );
+}
+
+export async function dbListLiveSessionRecords(user: UserProfile): Promise<LiveSessionSummary[]> {
+  if (!pool) {
+    const all = Array.from(mem.liveRecords.values());
+    return user.role === 'admin' ? all : all.filter((r) => r.hostId === user.uid);
+  }
+  const [rows] =
+    user.role === 'admin'
+      ? await pool.execute<RowDataPacket[]>('SELECT * FROM live_session_records ORDER BY created_at DESC')
+      : await pool.execute<RowDataPacket[]>('SELECT * FROM live_session_records WHERE host_id = ? ORDER BY created_at DESC', [user.uid]);
+  return rows.map((r) => ({
+    id: String(r.id),
+    pin: String(r.pin),
+    hostId: String(r.host_id),
+    hostName: String(r.host_name),
+    quizId: String(r.quiz_id),
+    quizTitle: String(r.quiz_title),
+    grade: String(r.grade || ''),
+    learningArea: String(r.learning_area || ''),
+    mode: r.mode === 'team' ? 'team' : 'individual',
+    participantCount: Number(r.participant_count || 0),
+    averageAccuracy: Number(r.average_accuracy || 0),
+    topPlayers: safeJsonParse<LiveSessionSummary['topPlayers']>(r.top_performers_json, []),
+    createdAt: r.ended_at ? String(r.ended_at) : toIso(r.created_at),
+  }));
+}
+
+export async function dbGetOrInitAiQuota(userId: string, monthKey: string, defaultLimit: number): Promise<AiQuotaRecord> {
+  const id = `${userId}_${monthKey}`;
+  if (!pool) {
+    const existing = mem.aiQuotas.get(id);
+    if (existing) return { ...existing };
+    const fresh: AiQuotaRecord = { id, userId, monthKey, usedCount: 0, monthlyLimit: defaultLimit, updatedAt: new Date().toISOString() };
+    mem.aiQuotas.set(id, fresh);
+    return fresh;
+  }
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM ai_quotas WHERE id = ? LIMIT 1', [id]);
+  if (rows.length > 0) {
+    const r = rows[0];
+    return {
+      id: String(r.id),
+      userId: String(r.user_id),
+      monthKey: String(r.month_key),
+      usedCount: Number(r.used_count || 0),
+      monthlyLimit: Number(r.monthly_limit ?? defaultLimit),
+      updatedAt: toIso(r.updated_at),
+    };
+  }
+  await pool.execute(
+    'INSERT INTO ai_quotas (id, user_id, month_key, used_count, monthly_limit) VALUES (?, ?, ?, 0, ?)',
+    [id, userId, monthKey, defaultLimit]
+  );
+  return { id, userId, monthKey, usedCount: 0, monthlyLimit: defaultLimit, updatedAt: new Date().toISOString() };
+}
+
+export async function dbIncrementAiQuota(id: string): Promise<AiQuotaRecord | null> {
+  if (!pool) {
+    const q = mem.aiQuotas.get(id);
+    if (!q) return null;
+    q.usedCount += 1;
+    q.updatedAt = new Date().toISOString();
+    return { ...q };
+  }
+  await pool.execute('UPDATE ai_quotas SET used_count = used_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
+  const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM ai_quotas WHERE id = ? LIMIT 1', [id]);
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: String(r.id),
+    userId: String(r.user_id),
+    monthKey: String(r.month_key),
+    usedCount: Number(r.used_count || 0),
+    monthlyLimit: Number(r.monthly_limit || 20),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export async function dbListPromoMedia(includeInactive = false): Promise<PromoMediaItem[]> {
+  if (!pool) {
+    return Array.from(mem.promoMedia.values())
+      .filter((p) => includeInactive || p.active)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+  const [rows] = includeInactive
+    ? await pool.execute<RowDataPacket[]>('SELECT * FROM promo_media ORDER BY display_order ASC')
+    : await pool.execute<RowDataPacket[]>('SELECT * FROM promo_media WHERE active = 1 ORDER BY display_order ASC');
+  return rows.map((r) => ({
+    id: String(r.id),
+    type: r.type,
+    title: String(r.title),
+    subtitle: r.subtitle ? String(r.subtitle) : undefined,
+    description: String(r.description || ''),
+    mediaUrl: r.media_url ? String(r.media_url) : undefined,
+    destinationUrl: r.destination_url ? String(r.destination_url) : undefined,
+    ctaLabel: r.cta_label ? String(r.cta_label) : undefined,
+    order: Number(r.display_order || 0),
+    active: Boolean(r.active),
+    startDate: r.start_date ? String(r.start_date) : undefined,
+    endDate: r.end_date ? String(r.end_date) : undefined,
+  }));
+}
+
+export async function dbSavePromoMedia(item: PromoMediaItem): Promise<PromoMediaItem> {
+  if (!pool) {
+    mem.promoMedia.set(item.id, item);
+    return item;
+  }
+  await pool.execute(
+    `INSERT INTO promo_media (id, type, title, subtitle, description, media_url, destination_url, cta_label, display_order, active, start_date, end_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       type = VALUES(type), title = VALUES(title), subtitle = VALUES(subtitle), description = VALUES(description),
+       media_url = VALUES(media_url), destination_url = VALUES(destination_url), cta_label = VALUES(cta_label),
+       display_order = VALUES(display_order), active = VALUES(active), start_date = VALUES(start_date), end_date = VALUES(end_date)`,
+    [
+      item.id,
+      item.type,
+      item.title,
+      item.subtitle || '',
+      item.description,
+      item.mediaUrl || '',
+      item.destinationUrl || '',
+      item.ctaLabel || '',
+      Number(item.order || 0),
+      item.active ? 1 : 0,
+      item.startDate || null,
+      item.endDate || null,
+    ]
+  );
+  return item;
+}
+
+export async function dbDeletePromoMedia(id: string): Promise<void> {
+  if (!pool) {
+    mem.promoMedia.delete(id);
+    return;
+  }
+  await pool.execute('DELETE FROM promo_media WHERE id = ?', [id]);
+}
