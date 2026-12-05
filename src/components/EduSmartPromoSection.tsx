@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Mail,
   Pause,
@@ -91,17 +89,16 @@ export function PromoSlideCarousel({
   const safeSlides = combinedSlides.length > 0 ? combinedSlides : fallbackSlides;
 
   const [slideIdx, setSlideIdx] = useState(0);
-  const [carouselPaused, setCarouselPaused] = useState(false);
 
   const currentSlide = safeSlides[slideIdx % safeSlides.length];
 
   useEffect(() => {
-    if (carouselPaused || safeSlides.length <= 1) return;
+    if (safeSlides.length <= 1) return;
     const id = window.setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % safeSlides.length);
     }, 5000);
     return () => window.clearInterval(id);
-  }, [carouselPaused, safeSlides.length]);
+  }, [safeSlides.length]);
 
   return (
     <Card padding="p-0" className={`overflow-hidden flex flex-col ${className}`}>
@@ -137,8 +134,8 @@ export function PromoSlideCarousel({
         </div>
       </div>
 
-      <div className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161224]">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="py-3.5 px-5 flex items-center justify-center bg-white dark:bg-[#161224]">
+        <div className="flex items-center gap-2 flex-wrap justify-center">
           {safeSlides.map((s, idx) => (
             <button
               key={s.id}
@@ -152,32 +149,6 @@ export function PromoSlideCarousel({
               }`}
             />
           ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCarouselPaused((p) => !p)}
-            aria-label={carouselPaused ? 'Play carousel' : 'Pause carousel'}
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#FFF1E0] hover:bg-[#FFE3C2] text-[#7C2D12] dark:bg-[#3D2414] dark:text-[#FFF7ED] border border-[#FDBA74] dark:border-[#7D4722] border-b-[3px] border-b-[#F59E0B] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-          >
-            {carouselPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSlideIdx((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
-            aria-label="Previous slide"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#E0F2FE] hover:bg-[#CBE9FD] text-[#0C4A6E] dark:bg-[#12334F] dark:text-[#F0F9FF] border border-[#7DD3FC] dark:border-[#245C8A] border-b-[3px] border-b-[#0EA5E9] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSlideIdx((prev) => (prev + 1) % safeSlides.length)}
-            aria-label="Next slide"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-2xl bg-[#DCFCE7] hover:bg-[#C8F9D9] text-[#064E3B] dark:bg-[#113D31] dark:text-[#ECFDF5] border border-[#86EFAC] dark:border-[#1E6B56] border-b-[3px] border-b-[#10B981] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
         </div>
       </div>
     </Card>
