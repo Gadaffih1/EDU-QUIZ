@@ -2697,6 +2697,10 @@ export async function dbExportMysqlDump(): Promise<{
         name: 'media_uploads',
         columns: ['id', 'title', 'media_type', 'category_id', 'mime_type', 'file_name', 'file_size', 'storage_url', 'uploaded_by'],
       },
+      {
+        name: 'contact_enquiries',
+        columns: ['id', 'full_name', 'email', 'school', 'message', 'source', 'status', 'admin_notes', 'read_at'],
+      },
     ];
 
     for (const spec of tableSpecs) {
@@ -2866,6 +2870,13 @@ export async function dbExportMysqlDump(): Promise<{
         columns: ['id', 'title', 'media_type', 'category_id', 'mime_type', 'file_name', 'file_size', 'storage_url', 'uploaded_by'],
         rows: Array.from(mem.mediaUploads.values()).map((m) => [
           m.id, m.title, m.mediaType, m.categoryId || null, m.mimeType, m.fileName, m.fileSize, m.storageUrl, m.uploadedBy,
+        ]),
+      },
+      {
+        name: 'contact_enquiries',
+        columns: ['id', 'full_name', 'email', 'school', 'message', 'source', 'status', 'admin_notes', 'read_at'],
+        rows: Array.from(mem.contactEnquiries.values()).map((e) => [
+          e.id, e.fullName, e.email, e.school || '', e.message, e.source || 'contact_modal', e.status, e.adminNotes || '', e.readAt || null,
         ]),
       },
     ];
