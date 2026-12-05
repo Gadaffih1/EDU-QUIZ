@@ -410,7 +410,7 @@ export const DEFAULT_PROMO_MEDIA: PromoMediaItem[] = [
     description: 'Watch how Kenyan educators combine EduQuiz Live Arenas, CBC revision assignments, and real-time analytics to elevate every learner.',
     mediaUrl: '',
     destinationUrl: 'https://edusmart.co.ke',
-    ctaLabel: 'Contact EduSmart',
+    ctaLabel: 'Contact Gadsa Systems',
     order: 0,
     active: true,
   },

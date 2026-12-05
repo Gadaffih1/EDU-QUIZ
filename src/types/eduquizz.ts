@@ -435,6 +435,22 @@ export interface AnonymousQaPublicState {
   responses: AnonymousResponseItem[];
 }
 
+export type ContactEnquiryStatus = 'unread' | 'read' | 'replied' | 'archived';
+
+export interface ContactEnquiry {
+  id: string;
+  fullName: string;
+  email: string;
+  school: string;
+  message: string;
+  source?: string;
+  status: ContactEnquiryStatus;
+  adminNotes?: string;
+  readAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export type AppView =
   | 'landing'
   | 'auth'

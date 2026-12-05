@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   ClipboardCheck,
   LayoutDashboard,
@@ -27,6 +28,7 @@ import { setSoundMuted } from './lib/soundEngine.ts';
 import {
   getOrInitMonthlyAiQuota,
   getPlatformConfig,
+  getUnreadContactEnquiriesCount,
   getUserProfile,
   listApprovedSharedQuizzes,
   listAssignments,
@@ -138,6 +140,8 @@ function EduQuizzAppShell({
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
   const [hostQuizForArena, setHostQuizForArena] = useState<Quiz | null>(null);
   const [preselectedAssignmentQuiz, setPreselectedAssignmentQuiz] = useState<Quiz | null>(null);
+  const [adminInitialTab, setAdminInitialTab] = useState<'overview' | 'notifications'>('overview');
+  const [unreadEnquiriesCount, setUnreadEnquiriesCount] = useState(0);
 
   // Sync theme, reduced motion, and sound engine
   useEffect(() => {
@@ -183,6 +187,18 @@ function EduQuizzAppShell({
       .then((media) => setUploadedMedia(media))
       .catch(() => {});
   }, []);
+
+  // Keep Superadmin unread enquiry notification badge updated automatically
+  useEffect(() => {
+    if (userProfile?.role !== 'admin') return;
+    const refreshCount = () => {
+      void getUnreadContactEnquiriesCount()
+        .then((count) => setUnreadEnquiriesCount(count))
+        .catch(() => {});
+    };
+    const intervalId = window.setInterval(refreshCount, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, [userProfile?.role]);
 
   const loadWorkspaceData = useCallback(async (profile: UserProfile) => {
     const isAdmin = profile.role === 'admin';
@@ -241,6 +257,13 @@ function EduQuizzAppShell({
     if (isTeacherLike) {
       const quota = await getOrInitMonthlyAiQuota(profile.uid, cfg.defaultMonthlyAiLimit).catch(() => null);
       setAiQuota(quota);
+    }
+
+    if (isAdmin) {
+      const unread = await getUnreadContactEnquiriesCount().catch(() => 0);
+      setUnreadEnquiriesCount(unread);
+    } else {
+      setUnreadEnquiriesCount(0);
     }
 
     // Refresh user profile record for latest XP / activeStudentCount
@@ -513,7 +536,36 @@ function EduQuizzAppShell({
           </div>
         </button>
 
-        <nav className="mt-6 flex-1 space-y-2" aria-label="Main workspace navigation">
+        {activeUser.role === 'admin' && (
+          <button
+            type="button"
+            onClick={() => {
+              setAdminInitialTab('notifications');
+              setView('admin');
+            }}
+            className={`mt-4 w-full min-h-[42px] flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-sm font-semibold border border-b-[3px] transition-all duration-150 cursor-pointer hover:-translate-y-0.5 active:translate-y-[1px] ${
+              unreadEnquiriesCount > 0
+                ? 'bg-[#FFF1E0] text-[#7C2D12] border-[#FDBA74] border-b-[#F59E0B] dark:bg-[#3D2414] dark:text-[#FFF7ED] dark:border-[#7D4722]'
+                : 'bg-[#F3EEFF] text-[#4C1D95] border-[#C4B5FD] border-b-[#8B5CF6] dark:bg-[#231942] dark:text-[#EDE9FE] dark:border-[#4C1D95]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Bell className="w-4 h-4 shrink-0" />
+              <span className="truncate">Notifications</span>
+            </span>
+            <span
+              className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full text-xs font-bold tabular-nums ${
+                unreadEnquiriesCount > 0
+                  ? 'bg-[#DC2626] text-white'
+                  : 'bg-white/80 dark:bg-black/30 text-[#5B21B6] dark:text-[#DDD6FE]'
+              }`}
+            >
+              {unreadEnquiriesCount}
+            </span>
+          </button>
+        )}
+
+        <nav className="mt-4 flex-1 space-y-2" aria-label="Main workspace navigation">
           {navItems.map((item, idx) => {
             const Icon = item.icon;
             const active = view === item.id;
@@ -530,16 +582,24 @@ function EduQuizzAppShell({
                 type="button"
                 onClick={() => {
                   if (item.id === 'creator') setEditingQuiz(null);
+                  if (item.id === 'admin') setAdminInitialTab('overview');
                   setView(item.id);
                 }}
-                className={`w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold border border-b-[3px] transition-all duration-150 whitespace-nowrap hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${
+                className={`w-full min-h-[42px] flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-sm font-semibold border border-b-[3px] transition-all duration-150 whitespace-nowrap hover:-translate-y-0.5 active:translate-y-[1px] cursor-pointer ${
                   active
                     ? `${activeTints[idx % activeTints.length]} shadow-[0_6px_14px_-8px_rgba(76,29,149,0.3)]`
                     : 'bg-[#FAF8FF] dark:bg-[#1A152C] border-[#E6DDF7] dark:border-[#2C2447] border-b-[#D4C7EF] dark:border-b-[#0B0816] text-[#3C3357] dark:text-[#CFC7E6] hover:bg-[#F3EEFF] dark:hover:bg-[#231B3C]'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="inline-flex items-center gap-3 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {item.id === 'admin' && activeUser.role === 'admin' && unreadEnquiriesCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#DC2626] text-white text-[11px] font-bold tabular-nums">
+                    {unreadEnquiriesCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -612,6 +672,25 @@ function EduQuizzAppShell({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {activeUser.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setAdminInitialTab('notifications');
+                setView('admin');
+                setMobileMenuOpen(false);
+              }}
+              aria-label={`Superadmin notifications (${unreadEnquiriesCount} unread)`}
+              className="relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-white/95 hover:text-white cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadEnquiriesCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {unreadEnquiriesCount > 99 ? '99+' : unreadEnquiriesCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleTheme}
@@ -800,6 +879,8 @@ function EduQuizzAppShell({
             classes={classes}
             curriculumNodes={curriculumNodes}
             liveRecords={liveRecords}
+            initialTab={adminInitialTab}
+            onUnreadEnquiriesChange={setUnreadEnquiriesCount}
             onRefreshGlobal={() => loadWorkspaceData(activeUser)}
           />
         )}

@@ -10,6 +10,8 @@ import type {
   BadgeRecord,
   ClassMembership,
   CmsPost,
+  ContactEnquiry,
+  ContactEnquiryStatus,
   ContentCategory,
   CurriculumNode,
   LiveSessionSummary,
@@ -752,4 +754,75 @@ export async function submitAnonymousQaResponse(
     }
   );
 }
+
+// =====================================================================
+// Contact Gadsa Systems Enquiries & Superadmin Notifications
+// =====================================================================
+
+export async function submitContactEnquiry(input: {
+  fullName: string;
+  email: string;
+  school?: string;
+  message: string;
+  source?: string;
+}): Promise<{ id: string; createdAt: string }> {
+  const data = await apiRequest<{ enquiry: { id: string; createdAt: string } }>(
+    '/api/data/enquiries',
+    {
+      method: 'POST',
+      body: input,
+      requireAuth: false,
+    }
+  );
+  return data.enquiry;
+}
+
+export async function listContactEnquiriesForAdmin(): Promise<{
+  enquiries: ContactEnquiry[];
+  unreadCount: number;
+}> {
+  return apiRequest<{ enquiries: ContactEnquiry[]; unreadCount: number }>(
+    '/api/data/admin/enquiries'
+  );
+}
+
+export async function getUnreadContactEnquiriesCount(): Promise<number> {
+  const data = await apiRequest<{ unreadCount: number }>(
+    '/api/data/admin/enquiries/unread-count'
+  );
+  return Number(data.unreadCount || 0);
+}
+
+export async function updateContactEnquiryForAdmin(
+  id: string,
+  patch: { status?: ContactEnquiryStatus; adminNotes?: string }
+): Promise<{ enquiry: ContactEnquiry; unreadCount: number }> {
+  return apiRequest<{ enquiry: ContactEnquiry; unreadCount: number }>(
+    `/api/data/admin/enquiries/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: patch,
+    }
+  );
+}
+
+export async function markAllContactEnquiriesReadForAdmin(): Promise<{
+  updatedCount: number;
+  unreadCount: number;
+}> {
+  return apiRequest<{ updatedCount: number; unreadCount: number }>(
+    '/api/data/admin/enquiries/mark-all-read',
+    { method: 'POST' }
+  );
+}
+
+export async function deleteContactEnquiryForAdmin(
+  id: string
+): Promise<{ ok: boolean; unreadCount: number }> {
+  return apiRequest<{ ok: boolean; unreadCount: number }>(
+    `/api/data/admin/enquiries/${encodeURIComponent(id)}`,
+    { method: 'DELETE' }
+  );
+}
+
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  Bell,
   BookOpenCheck,
   CheckCircle2,
   Download,
@@ -19,6 +20,7 @@ import {
 import type {
   AuditLogEntry,
   CmsPost,
+  ContactEnquiry,
   ContentCategory,
   CurriculumNode,
   GradeBand,
@@ -46,6 +48,7 @@ import {
   listAllUsersForAdmin,
   listAuditLogs,
   listCmsPosts,
+  listContactEnquiriesForAdmin,
   listContentCategories,
   listMediaUploads,
   listPendingReviewQuizzes,
@@ -70,9 +73,11 @@ import {
   AdminPostsCategoriesPanel,
   AdminSectionsPanel,
 } from '../components/AdminCmsTabs.tsx';
+import { AdminNotificationsPanel } from '../components/AdminNotificationsPanel.tsx';
 
 type AdminTab =
   | 'overview'
+  | 'notifications'
   | 'sections'
   | 'cms'
   | 'uploads'
@@ -98,18 +103,24 @@ export function AdminConsoleView({
   classes,
   curriculumNodes,
   liveRecords,
+  initialTab,
+  onUnreadEnquiriesChange,
   onRefreshGlobal,
 }: {
   user: UserProfile;
   classes: TeacherClass[];
   curriculumNodes: CurriculumNode[];
   liveRecords: LiveSessionSummary[];
+  initialTab?: 'overview' | 'notifications';
+  onUnreadEnquiriesChange?: (count: number) => void;
   onRefreshGlobal: () => Promise<void>;
 }) {
   const isFullAdmin = user.role === 'admin';
   const isReviewer = user.role === 'reviewer';
 
-  const [tab, setTab] = useState<AdminTab>(isFullAdmin ? 'overview' : 'moderation');
+  const [tab, setTab] = useState<AdminTab>(
+    isFullAdmin ? initialTab || 'overview' : 'moderation'
+  );
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [pendingQuizzes, setPendingQuizzes] = useState<Quiz[]>([]);
   const [promoItems, setPromoItems] = useState<PromoMediaItem[]>([]);
@@ -119,6 +130,8 @@ export function AdminConsoleView({
   const [categories, setCategories] = useState<ContentCategory[]>([]);
   const [cmsPosts, setCmsPosts] = useState<CmsPost[]>([]);
   const [mediaUploads, setMediaUploads] = useState<MediaUploadItem[]>([]);
+  const [enquiries, setEnquiries] = useState<ContactEnquiry[]>([]);
+  const [unreadEnquiriesCount, setUnreadEnquiriesCount] = useState(0);
   const [capabilities, setCapabilities] = useState<SuperadminCapabilities | null>(null);
   const [config, setConfig] = useState<PlatformConfig>({
     defaultMonthlyAiLimit: 20,
@@ -178,18 +191,32 @@ export function AdminConsoleView({
       setPendingQuizzes(pending);
 
       if (isFullAdmin) {
-        const [allUsers, promos, logs, cfg, sectionsData, catsData, postsData, uploadsData, capsData] =
-          await Promise.all([
-            listAllUsersForAdmin(),
-            listPromoMedia(true),
-            listAuditLogs().catch(() => [] as AuditLogEntry[]),
-            getPlatformConfig(),
-            listSiteSections(true).catch(() => [] as SiteSectionItem[]),
-            listContentCategories(true).catch(() => [] as ContentCategory[]),
-            listCmsPosts(true).catch(() => [] as CmsPost[]),
-            listMediaUploads().catch(() => [] as MediaUploadItem[]),
-            getSuperadminCapabilities().catch(() => null),
-          ]);
+        const [
+          allUsers,
+          promos,
+          logs,
+          cfg,
+          sectionsData,
+          catsData,
+          postsData,
+          uploadsData,
+          capsData,
+          enquiriesData,
+        ] = await Promise.all([
+          listAllUsersForAdmin(),
+          listPromoMedia(true),
+          listAuditLogs().catch(() => [] as AuditLogEntry[]),
+          getPlatformConfig(),
+          listSiteSections(true).catch(() => [] as SiteSectionItem[]),
+          listContentCategories(true).catch(() => [] as ContentCategory[]),
+          listCmsPosts(true).catch(() => [] as CmsPost[]),
+          listMediaUploads().catch(() => [] as MediaUploadItem[]),
+          getSuperadminCapabilities().catch(() => null),
+          listContactEnquiriesForAdmin().catch(() => ({
+            enquiries: [] as ContactEnquiry[],
+            unreadCount: 0,
+          })),
+        ]);
         setUsersList(allUsers);
         setPromoItems(promos);
         setAuditLogs(logs);
@@ -199,6 +226,9 @@ export function AdminConsoleView({
         setCmsPosts(postsData);
         setMediaUploads(uploadsData);
         setCapabilities(capsData);
+        setEnquiries(enquiriesData.enquiries);
+        setUnreadEnquiriesCount(enquiriesData.unreadCount);
+        onUnreadEnquiriesChange?.(enquiriesData.unreadCount);
 
         // Fetch live arena monitor from Express server
         try {
@@ -226,6 +256,12 @@ export function AdminConsoleView({
     void loadAdminData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullAdmin]);
+
+  useEffect(() => {
+    if (isFullAdmin && initialTab) {
+      setTab(initialTab);
+    }
+  }, [isFullAdmin, initialTab]);
 
   if (!isFullAdmin && !isReviewer) {
     return (
@@ -569,6 +605,13 @@ export function AdminConsoleView({
   const availableTabs: Array<{ value: AdminTab; label: string }> = isFullAdmin
     ? [
         { value: 'overview', label: 'Overview & Rights' },
+        {
+          value: 'notifications',
+          label:
+            unreadEnquiriesCount > 0
+              ? `Notifications (${unreadEnquiriesCount} New)`
+              : `Notifications (${enquiries.length})`,
+        },
         { value: 'sections', label: `Parts & Sections (${siteSections.length})` },
         { value: 'cms', label: `Posts & Categories (${cmsPosts.length})` },
         { value: 'uploads', label: `Media & Uploads (${mediaUploads.length})` },
@@ -629,12 +672,36 @@ export function AdminConsoleView({
             <StatMetric label="Registered Students" value={studentCount} subtext="Persistent learner profiles" accent="emerald" />
             <StatMetric label="Active Classes" value={activeClassCount} subtext="Max 200 active learners/teacher" accent="pink" />
             <StatMetric
-              label="Pending Quiz Reviews"
-              value={pendingQuizzes.length}
-              subtext={`${liveRecords.length} completed live sessions`}
+              label="Unread Enquiries"
+              value={unreadEnquiriesCount}
+              subtext={`${enquiries.length} total Gadsa Systems inquiries`}
               accent="amber"
             />
           </div>
+
+          <Card tint={unreadEnquiriesCount > 0 ? 'peach' : 'lavender'}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/85 dark:bg-black/25 flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5 text-[#6D28D9] dark:text-[#DDD6FE]" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold font-display">
+                    Superadmin Enquiry Notifications ({unreadEnquiriesCount} unread)
+                  </h2>
+                  <p className="text-xs opacity-85 mt-0.5">
+                    {unreadEnquiriesCount > 0
+                      ? `You have ${unreadEnquiriesCount} new communication(s) submitted through the Contact Gadsa Systems modal waiting for review.`
+                      : `All ${enquiries.length} enquiry notification(s) from Contact Gadsa Systems have been reviewed.`}
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" tint="lavender" onClick={() => setTab('notifications')}>
+                <Bell className="w-4 h-4" />
+                Open Notifications Inbox
+              </Button>
+            </div>
+          </Card>
 
           <Card>
             <div className="flex items-center justify-between gap-3 mb-4">
@@ -713,6 +780,20 @@ export function AdminConsoleView({
             )}
           </Card>
         </div>
+      )}
+
+      {/* 1B. SUPERADMIN NOTIFICATIONS & ENQUIRIES INBOX */}
+      {tab === 'notifications' && isFullAdmin && (
+        <AdminNotificationsPanel
+          enquiries={enquiries}
+          unreadCount={unreadEnquiriesCount}
+          onEnquiriesChanged={(nextEnquiries, nextUnreadCount) => {
+            setEnquiries(nextEnquiries);
+            setUnreadEnquiriesCount(nextUnreadCount);
+            onUnreadEnquiriesChange?.(nextUnreadCount);
+          }}
+          onNotify={(tone, message) => setNotice({ tone, message })}
+        />
       )}
 
       {/* 1B. PARTS & SECTIONS */}

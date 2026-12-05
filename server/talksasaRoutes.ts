@@ -21,11 +21,14 @@ import {
   dbAdminUpdateUserFull,
   dbAdminUpdateUserRoleOrStatus,
   dbCountTeacherActiveStudents,
+  dbCountUnreadContactEnquiries,
   dbCreateAssignment,
   dbCreateAttempt,
   dbCreateClass,
+  dbCreateContactEnquiry,
   dbCreateUser,
   dbDeleteCmsPost,
+  dbDeleteContactEnquiry,
   dbDeleteContentCategory,
   dbDeleteMediaUpload,
   dbDeletePromoMedia,
@@ -39,6 +42,7 @@ import {
   dbGetAttemptById,
   dbGetClassById,
   dbGetClassByInviteCode,
+  dbGetContactEnquiryById,
   dbGetMediaUploadBinary,
   dbGetMembershipById,
   dbGetOrInitAiQuota,
@@ -53,6 +57,7 @@ import {
   dbListBadges,
   dbListClasses,
   dbListCmsPosts,
+  dbListContactEnquiries,
   dbListContentCategories,
   dbListCurriculumNodes,
   dbListLiveSessionRecords,
@@ -62,6 +67,7 @@ import {
   dbListPrivateQuizzes,
   dbListPromoMedia,
   dbListSiteSections,
+  dbMarkAllContactEnquiriesRead,
   dbModerateQuiz,
   dbSaveCmsPost,
   dbSaveContentCategory,
@@ -75,6 +81,7 @@ import {
   dbTeacherReviewAttempt,
   dbUpdateAssignmentShare,
   dbUpdateClass,
+  dbUpdateContactEnquiry,
   dbUpdateMembershipStatus,
   dbUpdateStudentProgress,
   dbUpdateUserPasswordHash,
@@ -95,6 +102,7 @@ import type {
   AttemptRecord,
   ClassMembership,
   CmsPost,
+  ContactEnquiryStatus,
   ContentCategory,
   CurriculumNode,
   LiveSessionSummary,
@@ -204,6 +212,7 @@ let superAdminBootstrapLock = false;
 export function attachTalkSasaRoutes(app: Express): void {
   const authRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, keyPrefix: 'auth' });
   const pinRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 45, keyPrefix: 'assign-pin' });
+  const enquiryRateLimiter = createRateLimiter({ windowMs: 15 * 60_000, maxRequests: 15, keyPrefix: 'contact-enquiry' });
 
   // ============================================================================
   // AUTHENTICATION ROUTES (STRICTLY BACKED BY TALKSASA DATABASE)
@@ -2163,6 +2172,165 @@ export function attachTalkSasaRoutes(app: Express): void {
       res.json({ quota: updated || { ...current, usedCount: current.usedCount + 1 } });
     } catch (err) {
       handleServerError(res, 'consume-ai-quota', err);
+    }
+  });
+
+  // ============================================================================
+  // CONTACT GADSA SYSTEMS ENQUIRIES & SUPERADMIN NOTIFICATIONS INBOX
+  // ============================================================================
+
+  app.post('/api/data/enquiries', enquiryRateLimiter, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const fullName = String(body.fullName || '').trim().slice(0, 120);
+      const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+      const school = String(body.school || '').trim().slice(0, 160);
+      const message = String(body.message || '').trim().slice(0, 2000);
+      const source = String(body.source || 'contact_modal').trim().slice(0, 80) || 'contact_modal';
+
+      if (fullName.length < 2) {
+        res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+        return;
+      }
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailPattern.test(email)) {
+        res.status(400).json({ error: 'Please enter a valid work or school email address.' });
+        return;
+      }
+      if (message.length < 2) {
+        res.status(400).json({ error: 'Please tell us how Gadsa Systems can help.' });
+        return;
+      }
+
+      const saved = await dbCreateContactEnquiry({
+        id: generateId('enq'),
+        fullName,
+        email,
+        school,
+        message,
+        source,
+      });
+
+      res.status(201).json({
+        enquiry: {
+          id: saved.id,
+          createdAt: saved.createdAt,
+        },
+      });
+    } catch (err) {
+      handleServerError(res, 'create-contact-enquiry', err);
+    }
+  });
+
+  app.get('/api/data/admin/enquiries', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+    try {
+      const [enquiries, unreadCount] = await Promise.all([
+        dbListContactEnquiries(200),
+        dbCountUnreadContactEnquiries(),
+      ]);
+      res.json({ enquiries, unreadCount });
+    } catch (err) {
+      handleServerError(res, 'admin-list-enquiries', err);
+    }
+  });
+
+  app.get('/api/data/admin/enquiries/unread-count', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+    try {
+      const unreadCount = await dbCountUnreadContactEnquiries();
+      res.json({ unreadCount });
+    } catch (err) {
+      handleServerError(res, 'admin-unread-enquiries-count', err);
+    }
+  });
+
+  app.post('/api/data/admin/enquiries/mark-all-read', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const updatedCount = await dbMarkAllContactEnquiriesRead();
+      if (updatedCount > 0) {
+        await dbWriteAuditLog({
+          id: generateId('log'),
+          actorId: req.user!.uid,
+          actorEmail: req.user!.email,
+          action: 'ENQUIRIES_MARK_ALL_READ',
+          targetType: 'contactEnquiry',
+          targetId: 'all',
+          summary: `Marked ${updatedCount} unread Gadsa Systems enquiry notification(s) as read.`,
+        });
+      }
+      res.json({ updatedCount, unreadCount: 0 });
+    } catch (err) {
+      handleServerError(res, 'admin-mark-all-enquiries-read', err);
+    }
+  });
+
+  app.patch('/api/data/admin/enquiries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const existing = await dbGetContactEnquiryById(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Enquiry notification not found.' });
+        return;
+      }
+
+      const rawStatus = req.body?.status;
+      let status: ContactEnquiryStatus | undefined;
+      if (rawStatus !== undefined) {
+        if (rawStatus === 'unread' || rawStatus === 'read' || rawStatus === 'replied' || rawStatus === 'archived') {
+          status = rawStatus;
+        } else {
+          res.status(400).json({ error: 'Invalid enquiry status.' });
+          return;
+        }
+      }
+
+      const adminNotes =
+        typeof req.body?.adminNotes === 'string'
+          ? req.body.adminNotes.trim().slice(0, 1500)
+          : undefined;
+
+      const updated = await dbUpdateContactEnquiry(id, { status, adminNotes });
+      const unreadCount = await dbCountUnreadContactEnquiries();
+
+      await dbWriteAuditLog({
+        id: generateId('log'),
+        actorId: req.user!.uid,
+        actorEmail: req.user!.email,
+        action: 'ENQUIRY_UPDATED',
+        targetType: 'contactEnquiry',
+        targetId: id,
+        summary: `Updated enquiry from ${existing.fullName} (${existing.email}) to status "${updated?.status || existing.status}".`,
+      });
+
+      res.json({ enquiry: updated, unreadCount });
+    } catch (err) {
+      handleServerError(res, 'admin-update-enquiry', err);
+    }
+  });
+
+  app.delete('/api/data/admin/enquiries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const existing = await dbGetContactEnquiryById(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Enquiry notification not found.' });
+        return;
+      }
+      await dbDeleteContactEnquiry(id);
+      const unreadCount = await dbCountUnreadContactEnquiries();
+
+      await dbWriteAuditLog({
+        id: generateId('log'),
+        actorId: req.user!.uid,
+        actorEmail: req.user!.email,
+        action: 'ENQUIRY_DELETED',
+        targetType: 'contactEnquiry',
+        targetId: id,
+        summary: `Deleted enquiry from ${existing.fullName} (${existing.email}).`,
+      });
+
+      res.json({ ok: true, unreadCount });
+    } catch (err) {
+      handleServerError(res, 'admin-delete-enquiry', err);
     }
   });
 }

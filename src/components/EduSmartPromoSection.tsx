@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { MediaUploadItem, PromoMediaItem } from '../types/eduquizz.ts';
 import { DEFAULT_PROMO_MEDIA, EDUQUIZZ_IMAGES } from '../data/sampleData.ts';
+import { submitContactEnquiry } from '../lib/firestoreService.ts';
 import { Button, Card, Modal, NoticeBanner, SafeImage } from './ui/DesignSystem.tsx';
 
 const VIDEO_CHAPTERS = [
@@ -185,6 +186,8 @@ export function EduSmartPromoSection({
   const [enquiryEmail, setEnquiryEmail] = useState('');
   const [enquirySchool, setEnquirySchool] = useState('');
   const [enquiryMessage, setEnquiryMessage] = useState('');
+  const [enquirySubmitting, setEnquirySubmitting] = useState(false);
+  const [enquiryError, setEnquiryError] = useState<string | null>(null);
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
 
   // Interactive built-in video showcase timer when no external MP4 URL is attached
@@ -213,10 +216,48 @@ export function EduSmartPromoSection({
     }
   };
 
-  const handleEnquirySubmit = (e: React.FormEvent) => {
+  const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!enquiryName.trim() || !enquiryEmail.includes('@')) return;
-    setEnquirySubmitted(true);
+    setEnquiryError(null);
+    const cleanName = enquiryName.trim();
+    const cleanEmail = enquiryEmail.trim();
+    const cleanSchool = enquirySchool.trim();
+    const cleanMessage = enquiryMessage.trim();
+
+    if (cleanName.length < 2) {
+      setEnquiryError('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEnquiryError('Please enter a valid work or school email address.');
+      return;
+    }
+    if (cleanMessage.length < 2) {
+      setEnquiryError('Please enter your inquiry or message.');
+      return;
+    }
+
+    setEnquirySubmitting(true);
+    try {
+      await submitContactEnquiry({
+        fullName: cleanName,
+        email: cleanEmail,
+        school: cleanSchool,
+        message: cleanMessage,
+        source: 'contact_gadsa_modal',
+      });
+      setEnquiryName('');
+      setEnquiryEmail('');
+      setEnquirySchool('');
+      setEnquiryMessage('');
+      setEnquirySubmitted(true);
+    } catch (err) {
+      setEnquiryError(
+        err instanceof Error ? err.message : 'Unable to send your enquiry right now. Please try again.'
+      );
+    } finally {
+      setEnquirySubmitting(false);
+    }
   };
 
   return (
@@ -240,9 +281,16 @@ export function EduSmartPromoSection({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button tint="peach" onClick={() => { setEnquirySubmitted(false); setEnquiryOpen(true); }}>
+            <Button
+              tint="peach"
+              onClick={() => {
+                setEnquiryError(null);
+                setEnquirySubmitted(false);
+                setEnquiryOpen(true);
+              }}
+            >
               <Mail className="w-4 h-4" />
-              Contact EduSmart
+              Contact Gadsa Systems
             </Button>
             <a
               href="https://edusmart.co.ke"
@@ -452,28 +500,32 @@ export function EduSmartPromoSection({
         )}
       </div>
 
-      {/* EduSmart Systems Contact & School Enquiry Modal */}
-      <Modal open={enquiryOpen} onClose={() => setEnquiryOpen(false)} title="Contact EduSmart Systems" maxWidth="max-w-lg">
+      {/* Gadsa Systems Contact & School Enquiry Modal */}
+      <Modal open={enquiryOpen} onClose={() => setEnquiryOpen(false)} title="Contact Gadsa Systems" maxWidth="max-w-lg">
         {enquirySubmitted ? (
           <div className="space-y-4">
             <NoticeBanner
               tone="success"
-              message="Thank you. Your school enquiry has been recorded for the EduSmart Systems team (info@edusmart.co.ke)."
+              message="Thank you. Your enquiry has been delivered to the Gadsa Systems Superadmin notifications inbox. Our team will follow up shortly."
             />
             <div className="flex justify-end">
               <Button onClick={() => setEnquiryOpen(false)}>Close</Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleEnquirySubmit} className="space-y-4">
+          <form onSubmit={(e) => void handleEnquirySubmit(e)} className="space-y-4">
             <p className="text-sm text-[#5C5375] dark:text-[#A99FC4]">
-              Reach out for school onboarding, CBC curriculum imports, teacher training workshops, or EduSmart ERP integration.
+              Reach out to Gadsa Systems for school onboarding, CBC curriculum imports, teacher training workshops, or system integration.
             </p>
+            {enquiryError && (
+              <NoticeBanner tone="error" message={enquiryError} onDismiss={() => setEnquiryError(null)} />
+            )}
             <div>
               <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Full Name</label>
               <input
                 type="text"
                 required
+                maxLength={120}
                 value={enquiryName}
                 onChange={(e) => setEnquiryName(e.target.value)}
                 placeholder="Grace Wanjiku"
@@ -485,6 +537,7 @@ export function EduSmartPromoSection({
               <input
                 type="email"
                 required
+                maxLength={160}
                 value={enquiryEmail}
                 onChange={(e) => setEnquiryEmail(e.target.value)}
                 placeholder="principal@school.ac.ke"
@@ -495,6 +548,7 @@ export function EduSmartPromoSection({
               <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">School / Institution</label>
               <input
                 type="text"
+                maxLength={160}
                 value={enquirySchool}
                 onChange={(e) => setEnquirySchool(e.target.value)}
                 placeholder="Nairobi Academy"
@@ -505,6 +559,8 @@ export function EduSmartPromoSection({
               <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">How can we help?</label>
               <textarea
                 rows={3}
+                required
+                maxLength={2000}
                 value={enquiryMessage}
                 onChange={(e) => setEnquiryMessage(e.target.value)}
                 placeholder="Tell us about your grade levels and goals..."
@@ -512,10 +568,12 @@ export function EduSmartPromoSection({
               />
             </div>
             <div className="flex items-center justify-end gap-3 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setEnquiryOpen(false)}>
+              <Button type="button" variant="ghost" onClick={() => setEnquiryOpen(false)} disabled={enquirySubmitting}>
                 Cancel
               </Button>
-              <Button type="submit">Send Enquiry</Button>
+              <Button type="submit" disabled={enquirySubmitting}>
+                {enquirySubmitting ? 'Sending...' : 'Send Enquiry'}
+              </Button>
             </div>
           </form>
         )}

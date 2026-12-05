@@ -11,6 +11,8 @@ import type {
   BadgeRecord,
   ClassMembership,
   CmsPost,
+  ContactEnquiry,
+  ContactEnquiryStatus,
   ContentCategory,
   CurriculumNode,
   LiveSessionSummary,
@@ -344,6 +346,19 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS contact_enquiries (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    full_name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) NOT NULL,
+    school VARCHAR(160) NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    source VARCHAR(80) NOT NULL DEFAULT 'contact_modal',
+    status ENUM('unread', 'read', 'replied', 'archived') NOT NULL DEFAULT 'unread',
+    admin_notes TEXT NOT NULL,
+    read_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 const DEFAULT_CONFIG: PlatformConfig = {
@@ -474,7 +489,7 @@ const SEED_PROMO_MEDIA: PromoMediaItem[] = [
     description: 'Watch how Kenyan educators combine EduQuiz Live Arenas, CBC revision assignments, and real-time analytics to elevate every learner.',
     mediaUrl: '',
     destinationUrl: 'https://edusmart.co.ke',
-    ctaLabel: 'Contact EduSmart',
+    ctaLabel: 'Contact Gadsa Systems',
     order: 0,
     active: true,
   },
@@ -681,6 +696,7 @@ const mem = {
   auditLogs: [] as AuditLogEntry[],
   anonSessions: new Map<string, AnonymousQaSession>(),
   anonResponses: new Map<string, AnonymousResponseItem>(),
+  contactEnquiries: new Map<string, ContactEnquiry>(),
 };
 
 let pool: pg.Pool | null = null;
@@ -3098,5 +3114,184 @@ export async function dbDeleteAnonymousResponse(sessionId: string, responseId: s
   mem.anonResponses.delete(responseId);
   return true;
 }
+
+// ============================================================================
+// CONTACT ENQUIRIES & SUPERADMIN NOTIFICATIONS INBOX
+// ============================================================================
+
+function mapContactEnquiryRow(r: QueryResultRow): ContactEnquiry {
+  const rawStatus = String(r.status || 'unread');
+  const status: ContactEnquiryStatus =
+    rawStatus === 'read' || rawStatus === 'replied' || rawStatus === 'archived'
+      ? rawStatus
+      : 'unread';
+  return {
+    id: String(r.id),
+    fullName: String(r.full_name || ''),
+    email: String(r.email || ''),
+    school: String(r.school || ''),
+    message: String(r.message || ''),
+    source: String(r.source || 'contact_modal'),
+    status,
+    adminNotes: String(r.admin_notes || ''),
+    readAt: r.read_at ? toIso(r.read_at) : undefined,
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export async function dbCreateContactEnquiry(input: {
+  id: string;
+  fullName: string;
+  email: string;
+  school: string;
+  message: string;
+  source?: string;
+}): Promise<ContactEnquiry> {
+  const now = new Date().toISOString();
+  const full: ContactEnquiry = {
+    id: input.id,
+    fullName: input.fullName,
+    email: input.email,
+    school: input.school,
+    message: input.message,
+    source: input.source || 'contact_modal',
+    status: 'unread',
+    adminNotes: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+  if (pool) {
+    await pool.query(
+      `INSERT INTO contact_enquiries (id, full_name, email, school, message, source, status, admin_notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        full.id,
+        full.fullName,
+        full.email,
+        full.school,
+        full.message,
+        full.source || 'contact_modal',
+        full.status,
+        '',
+      ]
+    );
+    return (await dbGetContactEnquiryById(full.id)) || full;
+  }
+  mem.contactEnquiries.set(full.id, full);
+  return full;
+}
+
+export async function dbGetContactEnquiryById(id: string): Promise<ContactEnquiry | null> {
+  if (pool) {
+    const res = await pool.query(`SELECT * FROM contact_enquiries WHERE id = $1 LIMIT 1`, [id]);
+    return res.rows[0] ? mapContactEnquiryRow(res.rows[0]) : null;
+  }
+  return mem.contactEnquiries.get(id) || null;
+}
+
+export async function dbListContactEnquiries(limit = 200): Promise<ContactEnquiry[]> {
+  const safeLimit = Math.max(1, Math.min(500, Number(limit) || 200));
+  if (pool) {
+    const res = await pool.query(
+      `SELECT * FROM contact_enquiries ORDER BY created_at DESC LIMIT $1`,
+      [safeLimit]
+    );
+    return res.rows.map(mapContactEnquiryRow);
+  }
+  return Array.from(mem.contactEnquiries.values())
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, safeLimit);
+}
+
+export async function dbCountUnreadContactEnquiries(): Promise<number> {
+  if (pool) {
+    const res = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM contact_enquiries WHERE status = 'unread'`
+    );
+    return Number(res.rows[0]?.cnt || 0);
+  }
+  let count = 0;
+  for (const item of mem.contactEnquiries.values()) {
+    if (item.status === 'unread') count += 1;
+  }
+  return count;
+}
+
+export async function dbUpdateContactEnquiry(
+  id: string,
+  patch: { status?: ContactEnquiryStatus; adminNotes?: string }
+): Promise<ContactEnquiry | null> {
+  const existing = await dbGetContactEnquiryById(id);
+  if (!existing) return null;
+
+  const nextStatus: ContactEnquiryStatus = patch.status || existing.status;
+  const nextNotes =
+    typeof patch.adminNotes === 'string' ? patch.adminNotes : existing.adminNotes || '';
+  const now = new Date().toISOString();
+  const nextReadAt =
+    nextStatus === 'unread'
+      ? undefined
+      : existing.readAt || now;
+
+  const updated: ContactEnquiry = {
+    ...existing,
+    status: nextStatus,
+    adminNotes: nextNotes,
+    readAt: nextReadAt,
+    updatedAt: now,
+  };
+
+  if (pool) {
+    await pool.query(
+      `UPDATE contact_enquiries
+       SET status = $1,
+           admin_notes = $2,
+           read_at = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4`,
+      [updated.status, updated.adminNotes || '', updated.readAt || null, id]
+    );
+    return (await dbGetContactEnquiryById(id)) || updated;
+  }
+  mem.contactEnquiries.set(id, updated);
+  return updated;
+}
+
+export async function dbMarkAllContactEnquiriesRead(): Promise<number> {
+  const now = new Date().toISOString();
+  if (pool) {
+    const res = await pool.query(
+      `UPDATE contact_enquiries
+       SET status = 'read',
+           read_at = COALESCE(read_at, CURRENT_TIMESTAMP),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status = 'unread'`
+    );
+    return Number(res.rowCount || 0);
+  }
+  let updatedCount = 0;
+  for (const [id, item] of mem.contactEnquiries.entries()) {
+    if (item.status === 'unread') {
+      mem.contactEnquiries.set(id, {
+        ...item,
+        status: 'read',
+        readAt: item.readAt || now,
+        updatedAt: now,
+      });
+      updatedCount += 1;
+    }
+  }
+  return updatedCount;
+}
+
+export async function dbDeleteContactEnquiry(id: string): Promise<boolean> {
+  if (pool) {
+    const res = await pool.query(`DELETE FROM contact_enquiries WHERE id = $1`, [id]);
+    return (res.rowCount || 0) > 0;
+  }
+  return mem.contactEnquiries.delete(id);
+}
+
 
 

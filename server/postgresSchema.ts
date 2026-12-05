@@ -304,4 +304,17 @@ export const POSTGRES_SCHEMA_STATEMENTS: string[] = [
     content TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS contact_enquiries (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    full_name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) NOT NULL,
+    school VARCHAR(160) NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    source VARCHAR(80) NOT NULL DEFAULT 'contact_modal',
+    status TEXT CHECK (status IN ('unread', 'read', 'replied', 'archived')) NOT NULL DEFAULT 'unread',
+    admin_notes TEXT NOT NULL DEFAULT '',
+    read_at TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
 ];
