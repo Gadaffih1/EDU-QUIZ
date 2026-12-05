@@ -1,4 +1,6 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config();
+dotenv.config({ path: '.env.local' });
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
@@ -20,8 +22,10 @@ import {
   gradeAssignmentSubmission,
 } from './server/grading.ts';
 import {
+  AiGeneratorError,
   generateCbcQuestions,
   getQuotaStatus,
+  isGeminiConfigured,
   setGlobalMonthlyAiLimit,
   setTeacherMonthlyAiLimit,
   syncClientQuotaToServer,
@@ -62,6 +66,7 @@ async function startServer() {
       maxStudentsPerTeacher: 50,
       maxLiveParticipants: MAX_LIVE_PARTICIPANTS,
       database: getTalkSasaDbStatus(),
+      aiConfigured: isGeminiConfigured(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -143,7 +148,12 @@ async function startServer() {
       res.json(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to generate AI questions.';
-      const statusCode = message.includes('quota reached') ? 429 : 500;
+      const statusCode =
+        err instanceof AiGeneratorError
+          ? err.statusCode
+          : message.includes('quota reached')
+            ? 429
+            : 500;
       console.error('[AI Generator Error]', message);
       res.status(statusCode).json({ error: message });
     }

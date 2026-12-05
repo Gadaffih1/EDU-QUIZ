@@ -72,10 +72,59 @@ export function syncClientQuotaToServer(userId: string, usedCount: number, month
   serverQuotaLedger.set(key, { usedCount: effectiveUsed, monthlyLimit: effectiveLimit });
 }
 
+export class AiGeneratorError extends Error {
+  statusCode: number;
+
+  constructor(message: string, statusCode = 500) {
+    super(message);
+    this.name = 'AiGeneratorError';
+    this.statusCode = statusCode;
+  }
+}
+
+const PLACEHOLDER_KEY_PATTERN =
+  /^(MY_GEMINI_API_KEY|YOUR_GEMINI_API_KEY|YOUR_API_KEY|REPLACE_ME|CHANGE_ME|<.*>)$/i;
+
+function sanitizeEnvSecret(raw: string | undefined): string {
+  if (!raw) return '';
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  if (!value || PLACEHOLDER_KEY_PATTERN.test(value)) {
+    return '';
+  }
+  return value;
+}
+
+export function resolveGeminiApiKey(): string {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+  ];
+  for (const candidate of candidates) {
+    const cleaned = sanitizeEnvSecret(candidate);
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+export function isGeminiConfigured(): boolean {
+  return Boolean(resolveGeminiApiKey());
+}
+
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server. Please add it in Settings > Secrets.');
+    throw new AiGeneratorError(
+      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets (or your hosting Environment variables) and restart the server.',
+      503
+    );
   }
   return new GoogleGenAI({
     apiKey,
@@ -85,6 +134,93 @@ function getGeminiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function extractGeminiErrorStatus(err: unknown): { status?: number; code?: string; message: string } {
+  if (err instanceof AiGeneratorError) {
+    return { status: err.statusCode, message: err.message };
+  }
+  const obj = (typeof err === 'object' && err !== null ? err : {}) as {
+    status?: number;
+    statusCode?: number;
+    code?: string | number;
+    message?: string;
+    error?: { code?: number; status?: string; message?: string };
+  };
+  const status =
+    typeof obj.status === 'number'
+      ? obj.status
+      : typeof obj.statusCode === 'number'
+        ? obj.statusCode
+        : typeof obj.error?.code === 'number'
+          ? obj.error.code
+          : undefined;
+  const code = typeof obj.error?.status === 'string' ? obj.error.status : String(obj.code || '');
+  const message = obj.error?.message || obj.message || String(err || 'Unknown Gemini API error');
+  return { status, code, message };
+}
+
+function mapGeminiApiError(err: unknown): AiGeneratorError {
+  if (err instanceof AiGeneratorError) return err;
+
+  const { status, code, message } = extractGeminiErrorStatus(err);
+  const upper = `${code || ''} ${message}`.toUpperCase();
+
+  if (
+    status === 400 && upper.includes('API_KEY') ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('API KEY NOT VALID') ||
+    status === 401 ||
+    status === 403 ||
+    upper.includes('PERMISSION_DENIED')
+  ) {
+    return new AiGeneratorError(
+      'The configured Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets (or your hosting Environment variables).',
+      403
+    );
+  }
+
+  if (status === 429 || upper.includes('RESOURCE_EXHAUSTED') || upper.includes('QUOTA')) {
+    return new AiGeneratorError(
+      'Gemini API quota or rate limit exceeded. Wait a moment and try again, or select a billing-enabled key in Settings > Secrets. Your EduQuiz monthly AI credit was not deducted.',
+      429
+    );
+  }
+
+  if (status === 404 || upper.includes('NOT_FOUND')) {
+    return new AiGeneratorError(
+      'The configured Gemini model could not be reached. Please try again shortly. Your monthly AI quota was not deducted.',
+      502
+    );
+  }
+
+  return new AiGeneratorError(
+    'Unable to reach the Gemini AI service right now. Please try again shortly. Your monthly AI quota was not deducted.',
+    502
+  );
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  if (err instanceof AiGeneratorError) return false;
+  const { status, code, message } = extractGeminiErrorStatus(err);
+  if (status === 400 || status === 401 || status === 403 || status === 404 || status === 429) {
+    return false;
+  }
+  if (typeof status === 'number' && status >= 500) {
+    return true;
+  }
+  const upper = `${code || ''} ${message}`.toUpperCase();
+  return (
+    upper.includes('UNAVAILABLE') ||
+    upper.includes('DEADLINE_EXCEEDED') ||
+    upper.includes('ECONNRESET') ||
+    upper.includes('ETIMEDOUT') ||
+    upper.includes('FETCH FAILED')
+  );
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -97,8 +233,9 @@ export async function generateCbcQuestions(
 ): Promise<{ questions: QuizQuestion[]; quota: ReturnType<typeof getQuotaStatus> }> {
   const status = getQuotaStatus(userId);
   if (status.remaining <= 0) {
-    throw new Error(
-      `Monthly AI generation quota reached (${status.usedCount}/${status.monthlyLimit} drafts for ${status.monthKey}). Manual quiz creation and quiz reuse remain available without AI credits.`
+    throw new AiGeneratorError(
+      `Monthly AI generation quota reached (${status.usedCount}/${status.monthlyLimit} drafts for ${status.monthKey}). Manual quiz creation and quiz reuse remain available without AI credits.`,
+      429
     );
   }
 
@@ -134,57 +271,70 @@ export async function generateCbcQuestions(
     `- Keep phrasing age-appropriate for ${params.grade} learners in Kenya.`,
   ].join('\n');
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: prompt,
-    config: {
-      systemInstruction:
-        'You are a Kenyan CBC curriculum assessment specialist assisting teachers on EduQuiz by EduSmart Systems. Produce accurate, pedagogically sound, culturally grounded draft questions for teacher review. Never fabricate official KICD reference codes.',
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            type: { type: Type.STRING },
-            prompt: { type: Type.STRING },
-            options: { type: Type.ARRAY, items: { type: Type.STRING } },
-            correctAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
-            matchingPairs: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  left: { type: Type.STRING },
-                  right: { type: Type.STRING },
+  let response;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are a Kenyan CBC curriculum assessment specialist assisting teachers on EduQuiz by EduSmart Systems. Produce accurate, pedagogically sound, culturally grounded draft questions for teacher review. Never fabricate official KICD reference codes.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                type: { type: Type.STRING },
+                prompt: { type: Type.STRING },
+                options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                correctAnswers: { type: Type.ARRAY, items: { type: Type.STRING } },
+                matchingPairs: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      left: { type: Type.STRING },
+                      right: { type: Type.STRING },
+                    },
+                  },
                 },
+                diagramLabels: { type: Type.ARRAY, items: { type: Type.STRING } },
+                explanation: { type: Type.STRING },
+                points: { type: Type.INTEGER },
+                timerSec: { type: Type.INTEGER },
               },
+              required: ['type', 'prompt', 'options', 'correctAnswers', 'explanation'],
             },
-            diagramLabels: { type: Type.ARRAY, items: { type: Type.STRING } },
-            explanation: { type: Type.STRING },
-            points: { type: Type.INTEGER },
-            timerSec: { type: Type.INTEGER },
           },
-          required: ['type', 'prompt', 'options', 'correctAnswers', 'explanation'],
         },
-      },
-    },
-  });
+      });
+      break;
+    } catch (err) {
+      if (attempt < maxAttempts && isRetryableGeminiError(err)) {
+        await sleep(400 * 2 ** (attempt - 1));
+        continue;
+      }
+      throw mapGeminiApiError(err);
+    }
+  }
 
-  const rawText = (response.text ?? '').trim();
+  const rawText = (response?.text ?? '').trim();
   if (!rawText) {
-    throw new Error('AI returned an empty response. Your monthly AI quota was not deducted.');
+    throw new AiGeneratorError('AI returned an empty response. Your monthly AI quota was not deducted.', 502);
   }
 
   let parsed: Array<Record<string, unknown>>;
   try {
     parsed = JSON.parse(rawText) as Array<Record<string, unknown>>;
   } catch {
-    throw new Error('AI returned invalid structured data. Your monthly AI quota was not deducted.');
+    throw new AiGeneratorError('AI returned invalid structured data. Your monthly AI quota was not deducted.', 502);
   }
 
   if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error('AI did not return any questions. Your monthly AI quota was not deducted.');
+    throw new AiGeneratorError('AI did not return any questions. Your monthly AI quota was not deducted.', 502);
   }
 
   const validTypeSet = new Set<QuestionType>([

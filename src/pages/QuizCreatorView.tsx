@@ -223,7 +223,7 @@ export function QuizCreatorView({
           syncedMonthlyLimit: aiQuota?.monthlyLimit ?? 20,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'AI generation failed. No credits were deducted.');
       }
