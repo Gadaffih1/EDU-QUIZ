@@ -18,6 +18,7 @@ import type {
   AttemptRecord,
   BadgeRecord,
   LiveSessionSummary,
+  MediaUploadItem,
   PromoMediaItem,
   Quiz,
   TeacherClass,
@@ -36,6 +37,7 @@ export function DashboardView({
   liveRecords,
   aiQuota,
   promoMedia,
+  uploadedMedia = [],
   onNavigate,
   onStartNewQuiz,
   onHostQuiz,
@@ -49,6 +51,7 @@ export function DashboardView({
   liveRecords: LiveSessionSummary[];
   aiQuota: AiQuotaRecord | null;
   promoMedia: PromoMediaItem[];
+  uploadedMedia?: MediaUploadItem[];
   onNavigate: (view: AppView) => void;
   onStartNewQuiz: () => void;
   onHostQuiz: (quiz: Quiz) => void;
@@ -390,7 +393,7 @@ export function DashboardView({
 
       {/* Compact EduSmart Systems Promotional Section */}
       <div className="pt-4">
-        <EduSmartPromoSection promoItems={promoMedia} compact />
+        <EduSmartPromoSection promoItems={promoMedia} uploadedMedia={uploadedMedia} compact />
       </div>
     </div>
   );

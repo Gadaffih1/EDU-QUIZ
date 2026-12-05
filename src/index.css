@@ -71,6 +71,15 @@
       5px 5px 0 #7F1D1D,
       6px 9px 16px rgba(0, 0, 0, 0.55);
   }
+
+  .footer-text-3d {
+    color: #FFFFFF;
+    text-shadow:
+      0 -1px 0 rgba(255, 255, 255, 0.25),
+      0 1px 0 #4C1D95,
+      0 2px 0 #3B0764,
+      0 3px 6px rgba(20, 6, 48, 0.45);
+  }
 }
 
 .reduced-motion *,

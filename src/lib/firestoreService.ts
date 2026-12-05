@@ -600,6 +600,13 @@ export async function deleteCmsPost(id: string): Promise<void> {
   });
 }
 
+export async function listPublicMediaShowcase(): Promise<MediaUploadItem[]> {
+  const data = await apiRequest<{ uploads: MediaUploadItem[] }>('/api/data/media-showcase', {
+    requireAuth: false,
+  });
+  return data.uploads;
+}
+
 export async function listMediaUploads(): Promise<MediaUploadItem[]> {
   const data = await apiRequest<{ uploads: MediaUploadItem[] }>('/api/data/admin/uploads');
   return data.uploads;

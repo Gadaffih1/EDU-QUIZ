@@ -37,6 +37,7 @@ import {
   listLiveSessionRecords,
   listPrivateQuizzes,
   listPromoMedia,
+  listPublicMediaShowcase,
   listSiteSections,
   listStudentBadges,
   listTeacherClasses,
@@ -55,6 +56,7 @@ import type {
   CmsPost,
   CurriculumNode,
   LiveSessionSummary,
+  MediaUploadItem,
   PromoMediaItem,
   Quiz,
   SiteSectionItem,
@@ -128,6 +130,7 @@ function EduQuizzAppShell({
   const [liveRecords, setLiveRecords] = useState<LiveSessionSummary[]>([]);
   const [aiQuota, setAiQuota] = useState<AiQuotaRecord | null>(null);
   const [promoMedia, setPromoMedia] = useState<PromoMediaItem[]>(DEFAULT_PROMO_MEDIA);
+  const [uploadedMedia, setUploadedMedia] = useState<MediaUploadItem[]>([]);
   const [siteSections, setSiteSections] = useState<SiteSectionItem[]>([]);
   const [cmsPosts, setCmsPosts] = useState<CmsPost[]>([]);
 
@@ -176,6 +179,9 @@ function EduQuizzAppShell({
     void listCmsPosts(false)
       .then((posts) => setCmsPosts(posts))
       .catch(() => {});
+    void listPublicMediaShowcase()
+      .then((media) => setUploadedMedia(media))
+      .catch(() => {});
   }, []);
 
   const loadWorkspaceData = useCallback(async (profile: UserProfile) => {
@@ -193,6 +199,7 @@ function EduQuizzAppShell({
       loadedBadges,
       loadedLive,
       loadedPromo,
+      loadedUploadedMedia,
       loadedSections,
       loadedPosts,
       cfg,
@@ -207,6 +214,7 @@ function EduQuizzAppShell({
       listStudentBadges(profile.uid).catch(() => []),
       isTeacherLike ? listLiveSessionRecords(profile).catch(() => []) : Promise.resolve([]),
       listPromoMedia(false).catch(() => []),
+      listPublicMediaShowcase().catch(() => []),
       listSiteSections(false).catch(() => []),
       listCmsPosts(false).catch(() => []),
       getPlatformConfig().catch(() => ({
@@ -226,6 +234,7 @@ function EduQuizzAppShell({
     setBadges(loadedBadges);
     setLiveRecords(loadedLive);
     if (loadedPromo.length > 0) setPromoMedia(loadedPromo);
+    setUploadedMedia(loadedUploadedMedia);
     setSiteSections(loadedSections);
     setCmsPosts(loadedPosts);
 
@@ -410,6 +419,7 @@ function EduQuizzAppShell({
       <LandingPage
         userProfile={userProfile}
         promoMedia={promoMedia}
+        uploadedMedia={uploadedMedia}
         siteSections={siteSections}
         cmsPosts={cmsPosts}
         theme={theme}
@@ -485,15 +495,20 @@ function EduQuizzAppShell({
         <button
           type="button"
           onClick={() => setView('dashboard')}
-          className="flex items-center gap-2.5 px-2 py-1.5 text-left cursor-pointer"
+          aria-label="EduQuiz — A product of Gadsa Systems"
+          className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#5B21B6] dark:bg-[#3B0764] border border-[#7C3AED] dark:border-[#6D28D9] text-left cursor-pointer shadow-xs"
         >
-          <EduQuizzMark size={30} />
-          <div className="min-w-0">
-            <span className="block text-base font-bold font-display tracking-tight text-[#171226] dark:text-white">
+          <img
+            src="/assets/aistudio/eduquiz_logo_b1d591b5.jpeg"
+            alt="EduQuiz — Gamify. Learn. Compete. Excel. By Gadsa Systems"
+            className="h-10 w-auto object-contain rounded-xl bg-white px-1.5 py-0.5 border border-white/30 shrink-0"
+          />
+          <div className="min-w-0 leading-tight">
+            <span className="block text-sm font-extrabold font-display tracking-wide footer-text-3d truncate">
               EduQuiz
             </span>
-            <span className="block text-[11px] text-[#6B6285] dark:text-[#988EB5] truncate">
-              by EduSmart Systems
+            <span className="block text-[10px] font-semibold tracking-wide footer-text-3d truncate">
+              A product of Gadsa Systems
             </span>
           </div>
         </button>
@@ -573,23 +588,35 @@ function EduQuizzAppShell({
         </div>
       </aside>
 
-      {/* Mobile Compact Header (strictly <= 56px height) */}
-      <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white/85 dark:bg-[#19122E]/90 backdrop-blur-md border-b border-[#DDD4F2] dark:border-[#342B54] no-print">
+      {/* Mobile Compact Purple Header (strictly <= 56px height) */}
+      <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-[#5B21B6] dark:bg-[#3B0764] border-b border-[#7C3AED] dark:border-[#6D28D9] text-white no-print">
         <button
           type="button"
           onClick={() => setView('dashboard')}
-          className="flex items-center gap-2 cursor-pointer"
+          aria-label="EduQuiz — A product of Gadsa Systems"
+          className="flex items-center gap-2.5 cursor-pointer min-w-0"
         >
-          <EduQuizzMark size={26} />
-          <span className="font-bold font-display text-base text-[#171226] dark:text-white">EduQuiz</span>
+          <img
+            src="/assets/aistudio/eduquiz_logo_b1d591b5.jpeg"
+            alt="EduQuiz — Gamify. Learn. Compete. Excel. By Gadsa Systems"
+            className="h-9 w-auto object-contain rounded-lg bg-white px-1.5 py-0.5 border border-white/30 shrink-0"
+          />
+          <span className="leading-tight text-left min-w-0">
+            <span className="block font-display font-extrabold text-sm tracking-wide footer-text-3d truncate">
+              EduQuiz
+            </span>
+            <span className="block text-[10px] font-semibold tracking-wide footer-text-3d truncate">
+              A product of Gadsa Systems
+            </span>
+          </span>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleToggleTheme}
             aria-label="Toggle theme"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#52496B] dark:text-[#CFC7E6]"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-white/90 hover:text-white"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -597,7 +624,7 @@ function EduQuizzAppShell({
             type="button"
             onClick={() => setMobileMenuOpen((o) => !o)}
             aria-label="Toggle navigation menu"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#171226] dark:text-white"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-white"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -666,6 +693,7 @@ function EduQuizzAppShell({
             liveRecords={liveRecords}
             aiQuota={aiQuota}
             promoMedia={promoMedia}
+            uploadedMedia={uploadedMedia}
             onNavigate={setView}
             onStartNewQuiz={() => {
               setEditingQuiz(null);

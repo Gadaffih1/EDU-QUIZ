@@ -9,7 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { PromoMediaItem } from '../types/eduquizz.ts';
+import type { MediaUploadItem, PromoMediaItem } from '../types/eduquizz.ts';
 import { DEFAULT_PROMO_MEDIA, EDUQUIZZ_IMAGES } from '../data/sampleData.ts';
 import { Button, Card, Modal, NoticeBanner, SafeImage } from './ui/DesignSystem.tsx';
 
@@ -34,17 +34,61 @@ const VIDEO_CHAPTERS = [
   },
 ];
 
+function isVideoMedia(url?: string, mediaType?: string): boolean {
+  if (mediaType === 'video') return true;
+  if (!url) return false;
+  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
+}
+
 export function PromoSlideCarousel({
   promoItems,
+  uploadedMedia = [],
   className = '',
 }: {
   promoItems?: PromoMediaItem[];
+  uploadedMedia?: MediaUploadItem[];
   className?: string;
 }) {
   const source = promoItems && promoItems.length > 0 ? promoItems : DEFAULT_PROMO_MEDIA;
   const activeItems = source.filter((item) => item.active);
-  const slides = activeItems.filter((i) => i.type === 'slide');
-  const safeSlides = slides.length > 0 ? slides : DEFAULT_PROMO_MEDIA.filter((i) => i.type === 'slide');
+  const promoSlides = activeItems
+    .filter((i) => i.type === 'slide' || (i.type === 'video' && Boolean(i.mediaUrl)))
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      subtitle: i.subtitle || 'EduQuiz Showcase',
+      description: i.description,
+      mediaUrl: i.mediaUrl || '',
+      isVideo: isVideoMedia(i.mediaUrl, i.type === 'video' ? 'video' : 'image'),
+    }));
+
+  const seenUrls = new Set(promoSlides.map((s) => s.mediaUrl).filter(Boolean));
+  const adminMediaSlides = uploadedMedia
+    .filter((u) => (u.mediaType === 'image' || u.mediaType === 'video') && Boolean(u.storageUrl))
+    .filter((u) => {
+      if (seenUrls.has(u.storageUrl)) return false;
+      seenUrls.add(u.storageUrl);
+      return true;
+    })
+    .map((u) => ({
+      id: `upload_${u.id}`,
+      title: u.title,
+      subtitle: u.mediaType === 'video' ? 'Featured Video' : 'Featured Media',
+      description: 'EduQuiz · A product of Gadsa Systems',
+      mediaUrl: u.storageUrl,
+      isVideo: isVideoMedia(u.storageUrl, u.mediaType),
+    }));
+
+  const combinedSlides = [...adminMediaSlides, ...promoSlides];
+  const fallbackSlides = DEFAULT_PROMO_MEDIA.filter((i) => i.type === 'slide').map((i) => ({
+    id: i.id,
+    title: i.title,
+    subtitle: i.subtitle || 'EduQuiz Showcase',
+    description: i.description,
+    mediaUrl: i.mediaUrl || '',
+    isVideo: false,
+  }));
+  const safeSlides = combinedSlides.length > 0 ? combinedSlides : fallbackSlides;
 
   const [slideIdx, setSlideIdx] = useState(0);
   const [carouselPaused, setCarouselPaused] = useState(false);
@@ -55,22 +99,35 @@ export function PromoSlideCarousel({
     if (carouselPaused || safeSlides.length <= 1) return;
     const id = window.setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % safeSlides.length);
-    }, 6000);
+    }, 5000);
     return () => window.clearInterval(id);
   }, [carouselPaused, safeSlides.length]);
 
   return (
     <Card padding="p-0" className={`overflow-hidden flex flex-col ${className}`}>
       <div className="relative flex-1 aspect-[16/9] min-h-[240px] sm:min-h-[300px] w-full overflow-hidden bg-[#161224]">
-        <SafeImage
-          src={currentSlide.mediaUrl}
-          alt={currentSlide.title}
-          fallbackTitle={currentSlide.title}
-          className="w-full h-full object-cover transition-transform duration-500"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/85 via-[#0D0B14]/35 to-transparent" />
-        <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white">
-          <p className="text-xs text-[#F5D0FE]">{currentSlide.subtitle || 'EduSmart Systems'}</p>
+        {currentSlide.isVideo ? (
+          <video
+            key={currentSlide.id}
+            src={currentSlide.mediaUrl}
+            autoPlay
+            muted
+            loop
+            playsInline
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <SafeImage
+            key={currentSlide.id}
+            src={currentSlide.mediaUrl}
+            alt={currentSlide.title}
+            fallbackTitle={currentSlide.title}
+            className="w-full h-full object-cover transition-transform duration-500"
+          />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0D0B14]/85 via-[#0D0B14]/35 to-transparent pointer-events-none" />
+        <div className="absolute bottom-0 inset-x-0 p-5 sm:p-6 text-white pointer-events-none">
+          <p className="text-xs text-[#F5D0FE]">{currentSlide.subtitle}</p>
           <h3 className="mt-1 text-lg sm:text-xl font-bold font-display leading-snug">
             {currentSlide.title}
           </h3>
@@ -81,7 +138,7 @@ export function PromoSlideCarousel({
       </div>
 
       <div className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161224]">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {safeSlides.map((s, idx) => (
             <button
               key={s.id}
@@ -129,10 +186,12 @@ export function PromoSlideCarousel({
 
 export function EduSmartPromoSection({
   promoItems,
+  uploadedMedia = [],
   compact = false,
   showClassroomInPrimarySlot = false,
 }: {
   promoItems?: PromoMediaItem[];
+  uploadedMedia?: MediaUploadItem[];
   compact?: boolean;
   showClassroomInPrimarySlot?: boolean;
 }) {
@@ -274,7 +333,7 @@ export function EduSmartPromoSection({
               </div>
             </div>
           ) : (
-            <PromoSlideCarousel promoItems={promoItems} className="lg:col-span-7" />
+            <PromoSlideCarousel promoItems={promoItems} uploadedMedia={uploadedMedia} className="lg:col-span-7" />
           )}
 
           {/* Promotional Video Showcase Player */}

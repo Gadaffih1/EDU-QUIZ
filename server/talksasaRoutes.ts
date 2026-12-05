@@ -1200,6 +1200,30 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
+  app.get('/api/data/media-showcase', async (_req, res) => {
+    try {
+      const uploads = await dbListMediaUploads();
+      const showcase = uploads
+        .filter((u) => (u.mediaType === 'image' || u.mediaType === 'video') && Boolean(u.storageUrl))
+        .map((u) => ({
+          id: u.id,
+          title: u.title,
+          mediaType: u.mediaType,
+          categoryId: u.categoryId,
+          mimeType: u.mimeType,
+          fileName: u.fileName,
+          fileSize: u.fileSize,
+          storageUrl: u.storageUrl,
+          uploadedBy: 'Admin',
+          createdAt: u.createdAt,
+          updatedAt: u.updatedAt,
+        }));
+      res.json({ uploads: showcase });
+    } catch (err) {
+      handleServerError(res, 'list-media-showcase', err);
+    }
+  });
+
   app.get('/api/data/admin/uploads', requireAuth, requireAdmin, async (_req, res) => {
     try {
       const uploads = await dbListMediaUploads();

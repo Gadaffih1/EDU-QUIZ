@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Moon, Play, Sun } from 'lucide-react';
-import type { CmsPost, PromoMediaItem, SiteSectionItem, UserProfile } from '../types/eduquizz.ts';
+import type { CmsPost, MediaUploadItem, PromoMediaItem, SiteSectionItem, UserProfile } from '../types/eduquizz.ts';
 import { EDUQUIZZ_IMAGES } from '../data/sampleData.ts';
-import { Button, Card, EduQuizzMark, Modal, SafeImage } from '../components/ui/DesignSystem.tsx';
+import { Button, Card, Modal, SafeImage } from '../components/ui/DesignSystem.tsx';
 import { EduSmartPromoSection, PromoSlideCarousel } from '../components/EduSmartPromoSection.tsx';
 import { PWAInstallButton } from '../components/PWAExperience.tsx';
 
 export function LandingPage({
   userProfile,
   promoMedia,
+  uploadedMedia = [],
   siteSections = [],
   cmsPosts = [],
   theme,
@@ -19,6 +20,7 @@ export function LandingPage({
 }: {
   userProfile: UserProfile | null;
   promoMedia: PromoMediaItem[];
+  uploadedMedia?: MediaUploadItem[];
   siteSections?: SiteSectionItem[];
   cmsPosts?: CmsPost[];
   theme: 'light' | 'dark';
@@ -41,30 +43,42 @@ export function LandingPage({
 
   return (
     <div className="min-h-screen eduquiz-canvas-bg text-[#171226] dark:text-[#F5F3FA]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-[#F7EEFF]/85 dark:bg-[#1B1035]/85 backdrop-blur-md border-b border-[#DDD4F2] dark:border-[#342B54]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+      {/* Purple Top Bar Matching Bottom Footer & Brand Lockup */}
+      <header className="sticky top-0 z-30 bg-[#5B21B6] dark:bg-[#3B0764] border-b border-[#7C3AED] dark:border-[#6D28D9] text-white shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+          {/* Zone 1: Brand Logo + Name Lockup */}
           <a
             href="#top"
-            className="inline-flex items-center gap-2.5 text-xl font-bold font-display tracking-tight text-[#171226] dark:text-white whitespace-nowrap shrink-0"
+            aria-label="EduQuiz — A product of Gadsa Systems"
+            className="inline-flex items-center gap-3 whitespace-nowrap shrink-0"
           >
-            <EduQuizzMark size={30} />
-            <span>EduQuiz</span>
+            <img
+              src="/assets/aistudio/eduquiz_logo_b1d591b5.jpeg"
+              alt="EduQuiz — Gamify. Learn. Compete. Excel. By Gadsa Systems"
+              className="h-10 w-auto object-contain rounded-xl bg-white px-2 py-0.5 border border-white/30 shadow-xs shrink-0"
+            />
+            <span className="leading-tight text-left">
+              <span className="block font-display font-extrabold text-base sm:text-lg tracking-wide footer-text-3d">
+                EduQuiz
+              </span>
+              <span className="block text-[11px] sm:text-xs font-semibold tracking-wide footer-text-3d">
+                A product of Gadsa Systems
+              </span>
+            </span>
           </a>
 
           {/* Zone 2: 4 Concise Single-Line Nav Links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#52496B] dark:text-[#BDB4D6]">
-            <a href="#capabilities" className="hover:text-[#6D28D9] dark:hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-white/90">
+            <a href="#capabilities" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Capabilities
             </a>
-            <a href="#curriculum" className="hover:text-[#6D28D9] dark:hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0">
+            <a href="#curriculum" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               CBC Grades 1–12
             </a>
-            <a href="#arena-preview" className="hover:text-[#6D28D9] dark:hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0">
+            <a href="#arena-preview" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Live Arena
             </a>
-            <a href="#edusmart" className="hover:text-[#6D28D9] dark:hover:text-[#C084FC] transition-colors whitespace-nowrap shrink-0">
+            <a href="#edusmart" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               EduSmart
             </a>
           </nav>
@@ -72,11 +86,11 @@ export function LandingPage({
           {/* Zone 3: Single Primary Action */}
           <div className="shrink-0">
             {userProfile ? (
-              <Button size="sm" onClick={onEnterWorkspace}>
+              <Button size="sm" tint="mint" onClick={onEnterWorkspace}>
                 Open Dashboard
               </Button>
             ) : (
-              <Button size="sm" onClick={onOpenAuth}>
+              <Button size="sm" tint="mint" onClick={onOpenAuth}>
                 Get Started
               </Button>
             )}
@@ -144,9 +158,13 @@ export function LandingPage({
               </p>
             </div>
 
-            {/* Dominant Hero Visual — Sliding Image Carousel */}
+            {/* Dominant Hero Visual — 5-Second Sliding Admin Media & Promo Carousel */}
             <div className="lg:col-span-6">
-              <PromoSlideCarousel promoItems={promoMedia} className="h-full" />
+              <PromoSlideCarousel
+                promoItems={promoMedia}
+                uploadedMedia={uploadedMedia}
+                className="h-full"
+              />
             </div>
           </div>
 
@@ -519,7 +537,11 @@ export function LandingPage({
         )}
 
         {/* EduSmart Systems Promotional Section */}
-        <EduSmartPromoSection promoItems={promoMedia} showClassroomInPrimarySlot />
+        <EduSmartPromoSection
+          promoItems={promoMedia}
+          uploadedMedia={uploadedMedia}
+          showClassroomInPrimarySlot
+        />
       </main>
 
       {/* Post Reader Modal */}
@@ -554,19 +576,47 @@ export function LandingPage({
         )}
       </Modal>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-[#DDD4F2] dark:border-[#342B54] py-10 bg-white/80 dark:bg-[#19122E]/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <EduQuizzMark size={24} />
-            <span className="font-display font-bold text-base">EduQuiz</span>
-            <span className="text-xs text-[#6B6285] dark:text-[#988EB5]">
-              · A product of EduSmart Systems · eduquizz.edusmart.co.ke
-            </span>
+      {/* Compact Purple Footer with 3D Raised Text & Bottom-Right WhatsApp Contact */}
+      <footer className="relative border-t border-[#7C3AED] dark:border-[#6D28D9] py-3.5 bg-[#5B21B6] dark:bg-[#3B0764] text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-12 items-center gap-3">
+          <div className="md:col-span-5 flex items-center gap-3">
+            <img
+              src="/assets/aistudio/eduquiz_logo_b1d591b5.jpeg"
+              alt="EduQuiz — Gamify. Learn. Compete. Excel. By Gadsa Systems"
+              className="h-10 w-auto object-contain rounded-lg bg-white px-1.5 py-0.5 border border-white/30 shadow-xs shrink-0"
+            />
+            <div className="leading-tight">
+              <p className="font-display font-extrabold text-sm sm:text-base tracking-wide footer-text-3d">
+                EduQuiz
+              </p>
+              <p className="text-xs font-semibold tracking-wide footer-text-3d">
+                A product of Gadsa Systems
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
+
+          <p className="md:col-span-4 text-xs sm:text-sm font-bold tracking-wide md:text-center footer-text-3d">
             GAMIFY. LEARN. COMPETE. EXCEL · Kenyan CBC Grades 1–12
           </p>
+
+          <div className="md:col-span-3 flex justify-end items-end self-end">
+            <a
+              href="https://wa.me/254729620384"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Contact on WhatsApp +254729620384"
+              className="no-print inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-xs sm:text-sm font-bold tracking-tight border border-[#4ADE80]/60 border-b-[3px] border-b-[#166534] shadow-[0_8px_18px_-6px_rgba(15,23,42,0.5)] transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[1px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#5B21B6]"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="w-4 h-4 fill-current shrink-0"
+              >
+                <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.59 5.95L0 24l6.33-1.66a11.85 11.85 0 0 0 5.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.26c0-5.45 4.44-9.89 9.91-9.89 2.65 0 5.13 1.03 7 2.9a9.82 9.82 0 0 1 2.9 7c0 5.45-4.44 9.89-9.9 9.89Zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35Z" />
+              </svg>
+              <span>Contact</span>
+            </a>
+          </div>
         </div>
       </footer>
     </div>
