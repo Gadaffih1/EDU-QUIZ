@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Save, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Plus, Save, Trash2, Upload } from 'lucide-react';
 import type {
   AiQuotaRecord,
   CurriculumNode,
@@ -14,11 +14,7 @@ import {
   KENYAN_CBC_GRADES,
   KENYAN_LEARNING_AREAS,
 } from '../data/sampleData.ts';
-import {
-  getAuthHeaders,
-  recordAiQuotaConsumption,
-  saveQuizWithVersion,
-} from '../lib/firestoreService.ts';
+import { saveQuizWithVersion } from '../lib/firestoreService.ts';
 import { Button, Card, NoticeBanner, SafeImage } from '../components/ui/DesignSystem.tsx';
 
 const QUESTION_TYPES: Array<{ value: QuestionType; label: string }> = [
@@ -106,16 +102,16 @@ export function QuizCreatorView({
   user,
   editingQuiz,
   curriculumNodes: _curriculumNodes,
-  aiQuota,
+  aiQuota: _aiQuota,
   onSaved,
-  onQuotaUpdated,
+  onQuotaUpdated: _onQuotaUpdated,
 }: {
   user: UserProfile;
   editingQuiz: Quiz | null;
   curriculumNodes: CurriculumNode[];
-  aiQuota: AiQuotaRecord | null;
+  aiQuota?: AiQuotaRecord | null;
   onSaved: (quiz: Quiz) => Promise<void>;
-  onQuotaUpdated: (quota: AiQuotaRecord) => void;
+  onQuotaUpdated?: (quota: AiQuotaRecord) => void;
 }) {
   const [title, setTitle] = useState(editingQuiz?.title || '');
   const [description, setDescription] = useState(editingQuiz?.description || '');
@@ -124,13 +120,7 @@ export function QuizCreatorView({
   const [questions, setQuestions] = useState<QuizQuestion[]>(
     editingQuiz && editingQuiz.questions.length > 0 ? editingQuiz.questions : [createBlankQuestion('multiple_choice')]
   );
-  const [aiGenerated, setAiGenerated] = useState(Boolean(editingQuiz?.aiGenerated));
-
-  // AI Generator sub-panel
-  const [aiTopic, setAiTopic] = useState('');
-  const [aiCount, setAiCount] = useState(5);
-  const [aiType, setAiType] = useState<QuestionType | 'mixed'>('mixed');
-  const [aiLoading, setAiLoading] = useState(false);
+  const aiGenerated = Boolean(editingQuiz?.aiGenerated);
 
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -165,62 +155,6 @@ export function QuizCreatorView({
       }
     };
     reader.readAsDataURL(file);
-  };
-
-  const handleGenerateWithAi = async () => {
-    if (!aiTopic.trim()) {
-      setError('Enter a topic focus before generating AI draft questions.');
-      return;
-    }
-    setAiLoading(true);
-    setError('');
-    setNotice('');
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/ai/generate-questions', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          grade,
-          learningArea,
-          strand: editingQuiz?.strand || '',
-          subStrand: editingQuiz?.subStrand || '',
-          learningOutcome: editingQuiz?.learningOutcome || '',
-          topic: aiTopic.trim(),
-          questionCount: aiCount,
-          questionType: aiType,
-          difficulty: editingQuiz?.difficulty || 'Proficient',
-          language: editingQuiz?.language || 'English',
-          syncedUsedCount: aiQuota?.usedCount ?? 0,
-          syncedMonthlyLimit: aiQuota?.monthlyLimit ?? 20,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'AI generation failed. No credits were deducted.');
-      }
-      if (Array.isArray(data.questions) && data.questions.length > 0) {
-        setQuestions((prev) => {
-          const isSingleEmpty = prev.length === 1 && !prev[0].prompt.trim();
-          return isSingleEmpty ? data.questions : [...prev, ...data.questions];
-        });
-        setAiGenerated(true);
-        if (!title.trim()) {
-          setTitle(`${grade} ${learningArea}: ${aiTopic.trim()}`);
-        }
-        if (aiQuota) {
-          const updated = await recordAiQuotaConsumption(aiQuota);
-          onQuotaUpdated(updated);
-        }
-        setNotice(
-          `Generated ${data.questions.length} editable draft questions. Review every question and answer before publishing.`
-        );
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI generation failed.');
-    } finally {
-      setAiLoading(false);
-    }
   };
 
   const handleSave = async (mode: 'draft' | 'published' | 'submit_shared') => {
@@ -269,8 +203,6 @@ export function QuizCreatorView({
     }
   };
 
-  const remainingCredits = aiQuota ? Math.max(0, aiQuota.monthlyLimit - aiQuota.usedCount) : 20;
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -299,126 +231,57 @@ export function QuizCreatorView({
       {error && <NoticeBanner tone="error" message={error} onDismiss={() => setError('')} />}
       {notice && <NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Quiz Metadata & Kenyan CBC Hierarchy */}
-        <Card className="lg:col-span-7 space-y-4">
-          <h2 className="text-base font-bold font-display">1. Quiz Details & CBC Alignment</h2>
+      {/* Quiz Metadata & Kenyan CBC Hierarchy */}
+      <Card className="space-y-4">
+        <h2 className="text-base font-bold font-display">1. Quiz Details & CBC Alignment</h2>
+        <div>
+          <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Quiz Title</label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Grade 7 Integrated Science — Separating Mixtures"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Description</label>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Brief overview for teachers and learners..."
+            className="w-full p-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Quiz Title</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Grade 7 Integrated Science — Separating Mixtures"
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-            />
+            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">CBC Grade</label>
+            <select
+              value={grade}
+              onChange={(e) => setGrade(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+            >
+              {KENYAN_CBC_GRADES.map((g) => (
+                <option key={g.grade} value={g.grade}>{g.grade} ({g.band})</option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Description</label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief overview for teachers and learners..."
-              className="w-full p-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-            />
+            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Learning Area / Subject</label>
+            <select
+              value={learningArea}
+              onChange={(e) => setLearningArea(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
+            >
+              {KENYAN_LEARNING_AREAS.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </select>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">CBC Grade</label>
-              <select
-                value={grade}
-                onChange={(e) => setGrade(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              >
-                {KENYAN_CBC_GRADES.map((g) => (
-                  <option key={g.grade} value={g.grade}>{g.grade} ({g.band})</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Learning Area / Subject</label>
-              <select
-                value={learningArea}
-                onChange={(e) => setLearningArea(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              >
-                {KENYAN_LEARNING_AREAS.map((a) => (
-                  <option key={a} value={a}>{a}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </Card>
-
-        {/* Server-Side Gemini AI Question Draft Assistant */}
-        <Card className="lg:col-span-5 space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold font-display flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#DB2777]" />
-                AI Question Draft Assistant
-              </h2>
-              <p className="mt-0.5 text-xs text-[#6B6285] dark:text-[#988EB5]">
-                Quota remaining: <span className="font-mono font-semibold tabular-nums">{remainingCredits} / {aiQuota?.monthlyLimit ?? 20}</span> this month
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Topic Focus</label>
-            <input
-              type="text"
-              value={aiTopic}
-              onChange={(e) => setAiTopic(e.target.value)}
-              placeholder="e.g. Filtration, decanting and evaporation"
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Question Count</label>
-              <input
-                type="number"
-                min={1}
-                max={15}
-                value={aiCount}
-                onChange={(e) => setAiCount(Number(e.target.value))}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Question Type</label>
-              <select
-                value={aiType}
-                onChange={(e) => setAiType(e.target.value as QuestionType | 'mixed')}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              >
-                <option value="mixed">Mixed CBC Types</option>
-                {QUESTION_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={aiLoading || remainingCredits <= 0}
-            onClick={handleGenerateWithAi}
-            className="w-full"
-          >
-            <Sparkles className="w-4 h-4" />
-            {aiLoading ? 'Generating Editable Drafts...' : 'Generate AI Question Drafts'}
-          </Button>
-          <p className="text-xs text-[#6B6285] dark:text-[#988EB5] leading-relaxed">
-            AI drafts are loaded directly into the editor below for teacher review. Failed generations never deduct credits, and manual authoring is always unlimited.
-          </p>
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       {/* Questions Editor List */}
       <div className="space-y-4">

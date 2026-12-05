@@ -92,8 +92,9 @@ export function LandingPage({
               <p className="text-xs sm:text-sm font-semibold text-[#6D28D9] dark:text-[#C084FC]">
                 EduSmart Systems · Kenyan CBC Grades 1–12 · Free for Teachers & Students
               </p>
-              <h1 className="mt-3 font-display font-extrabold tracking-tight text-[#171226] dark:text-white leading-[1.08] [font-size:clamp(2.25rem,4.2vw,3.75rem)] [text-wrap:balance]">
-                Play. Learn. Compete. Excel.
+              <h1 className="mt-3 font-display font-black uppercase leading-[1.1] [font-size:clamp(2.15rem,4vw,3.55rem)] slogan-3d-raised">
+                <span className="block">GAMIFY. LEARN.</span>
+                <span className="block">COMPETE. EXCEL</span>
               </h1>
               <p className="mt-5 text-base sm:text-lg text-[#52496B] dark:text-[#B4ABC9] max-w-xl leading-relaxed">
                 Run live multiplayer classroom quizzes for up to 200 learners, author CBC-aligned assessments across 8 question types, and track strand mastery in real time.
@@ -564,7 +565,7 @@ export function LandingPage({
             </span>
           </div>
           <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
-            Play. Learn. Compete. Excel. · Kenyan CBC Grades 1–12
+            GAMIFY. LEARN. COMPETE. EXCEL · Kenyan CBC Grades 1–12
           </p>
         </div>
       </footer>

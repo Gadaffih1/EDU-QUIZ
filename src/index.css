@@ -42,6 +42,35 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .slogan-3d-raised {
+    color: #171226;
+    -webkit-text-stroke: 2px #DC2626;
+    paint-order: stroke fill;
+    letter-spacing: 0.02em;
+    text-shadow:
+      -1px -1px 0 rgba(255, 255, 255, 0.7),
+      1px 1px 0 #EF4444,
+      2px 2px 0 #DC2626,
+      3px 3px 0 #B91C1C,
+      4px 4px 0 #991B1B,
+      5px 5px 0 #7F1D1D,
+      6px 8px 14px rgba(127, 29, 29, 0.3);
+  }
+
+  .dark .slogan-3d-raised {
+    color: #FFFFFF;
+    -webkit-text-stroke: 2px #EF4444;
+    paint-order: stroke fill;
+    text-shadow:
+      -1px -1px 0 rgba(254, 202, 202, 0.35),
+      1px 1px 0 #F87171,
+      2px 2px 0 #EF4444,
+      3px 3px 0 #DC2626,
+      4px 4px 0 #B91C1C,
+      5px 5px 0 #7F1D1D,
+      6px 9px 16px rgba(0, 0, 0, 0.55);
+  }
 }
 
 .reduced-motion *,
