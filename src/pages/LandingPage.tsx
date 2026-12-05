@@ -103,10 +103,7 @@ export function LandingPage({
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 lg:pt-16 lg:pb-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center">
-              <p className="text-xs sm:text-sm font-semibold text-[#6D28D9] dark:text-[#C084FC]">
-                EduSmart Systems · Kenyan CBC Grades 1–12 · Free for Teachers & Students
-              </p>
-              <h1 className="mt-3 font-display font-black uppercase leading-[1.1] [font-size:clamp(2.15rem,4vw,3.55rem)] slogan-3d-raised">
+              <h1 className="font-display font-black uppercase leading-[1.1] [font-size:clamp(2.15rem,4vw,3.55rem)] slogan-3d-raised">
                 <span className="block">GAMIFY. LEARN.</span>
                 <span className="block">COMPETE. EXCEL</span>
               </h1>
