@@ -23,6 +23,28 @@ test('production requires a PostgreSQL connection URL', async () => {
   }
 });
 
+test('unreachable private PostgreSQL host falls back in development but fails in production', async () => {
+  const previous = process.env.DATABASE_URL;
+  const nodeEnv = process.env.NODE_ENV;
+  process.env.DATABASE_URL = 'postgresql://user:pass@nonexistent-internal-host.invalid:5432/eduquiz';
+  try {
+    process.env.NODE_ENV = 'development';
+    const devStatus = await db.initAndSeedTalkSasaDb();
+    assert.equal(devStatus.mode, 'preview_memory_awaiting_talksasa_env');
+    assert.equal(devStatus.hostConfigured, true);
+    assert.equal(devStatus.connected, false);
+    assert.equal(devStatus.seeded, true);
+
+    process.env.NODE_ENV = 'production';
+    await assert.rejects(db.initAndSeedTalkSasaDb());
+  } finally {
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+  }
+});
+
 test('PostgreSQL persists and exports application data', { skip: !process.env.TEST_DATABASE_URL }, async () => {
   const connectionString = process.env.TEST_DATABASE_URL!;
   const admin = new pg.Client({ connectionString });

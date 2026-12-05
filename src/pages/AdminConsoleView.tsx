@@ -94,8 +94,8 @@ export function AdminConsoleView({
   const [activeLiveSessions, setActiveLiveSessions] = useState<ActiveLiveMonitorRow[]>([]);
   const [config, setConfig] = useState<PlatformConfig>({
     defaultMonthlyAiLimit: 20,
-    maxStudentsPerTeacher: 50,
-    maxLiveParticipants: 50,
+    maxStudentsPerTeacher: 200,
+    maxLiveParticipants: 200,
     maintenanceMode: false,
   });
 
@@ -486,7 +486,7 @@ export function AdminConsoleView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatMetric label="Registered Teachers" value={teacherCount} subtext="Free classroom accounts" accent="violet" />
             <StatMetric label="Registered Students" value={studentCount} subtext="Persistent learner profiles" accent="emerald" />
-            <StatMetric label="Active Classes" value={activeClassCount} subtext="Max 50 active learners/teacher" accent="pink" />
+            <StatMetric label="Active Classes" value={activeClassCount} subtext="Max 200 active learners/teacher" accent="pink" />
             <StatMetric
               label="Pending Quiz Reviews"
               value={pendingQuizzes.length}
@@ -502,7 +502,7 @@ export function AdminConsoleView({
                   Active Live Arena Sessions
                 </h2>
                 <p className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
-                  Real-time server monitor of ongoing multiplayer sessions (max 50 participants each).
+                  Real-time server monitor of ongoing multiplayer sessions (max 200 participants each).
                 </p>
               </div>
               <Activity className="w-5 h-5 text-[#6D28D9] dark:text-[#C084FC]" />
@@ -526,7 +526,7 @@ export function AdminConsoleView({
                       </p>
                     </div>
                     <div className="font-mono text-sm text-[#6D28D9] dark:text-[#C084FC]">
-                      PIN {s.pin} · {s.participantCount}/50 players
+                      PIN {s.pin} · {s.participantCount}/200 players
                     </div>
                   </div>
                 ))}
@@ -670,7 +670,7 @@ export function AdminConsoleView({
                       </span>
                     </td>
                     <td className="py-3 pr-4 font-mono tabular-nums text-xs">
-                      {u.role === 'teacher' ? `${u.activeStudentCount}/50` : '—'}
+                      {u.role === 'teacher' ? `${u.activeStudentCount}/200` : '—'}
                     </td>
                     <td className="py-3">
                       {u.uid !== user.uid && (
@@ -866,30 +866,30 @@ export function AdminConsoleView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1 text-[#171226] dark:text-white">
-                  Max Active Students / Teacher (Hard Cap 50)
+                  Max Active Students / Teacher (Hard Cap 200)
                 </label>
                 <input
                   type="number"
                   min={1}
-                  max={50}
+                  max={200}
                   value={config.maxStudentsPerTeacher}
                   onChange={(e) =>
-                    setConfig((c) => ({ ...c, maxStudentsPerTeacher: Math.min(50, Number(e.target.value)) }))
+                    setConfig((c) => ({ ...c, maxStudentsPerTeacher: Math.min(200, Number(e.target.value)) }))
                   }
                   className="w-full min-h-[44px] rounded-xl px-3.5 text-sm bg-[#FAF9FC] dark:bg-[#1B162C] border border-[#DED7EC] dark:border-[#342B4F]"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1 text-[#171226] dark:text-white">
-                  Max Live Participants / Session (Hard Cap 50)
+                  Max Live Participants / Session (Hard Cap 200)
                 </label>
                 <input
                   type="number"
                   min={1}
-                  max={50}
+                  max={200}
                   value={config.maxLiveParticipants}
                   onChange={(e) =>
-                    setConfig((c) => ({ ...c, maxLiveParticipants: Math.min(50, Number(e.target.value)) }))
+                    setConfig((c) => ({ ...c, maxLiveParticipants: Math.min(200, Number(e.target.value)) }))
                   }
                   className="w-full min-h-[44px] rounded-xl px-3.5 text-sm bg-[#FAF9FC] dark:bg-[#1B162C] border border-[#DED7EC] dark:border-[#342B4F]"
                 />

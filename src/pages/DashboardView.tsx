@@ -127,7 +127,7 @@ export function DashboardView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatMetric
             label="Active Learners Managed"
-            value={`${user.activeStudentCount} / 50`}
+            value={`${user.activeStudentCount} / 200`}
             subtext={`${classes.length} active CBC class${classes.length === 1 ? '' : 'es'}`}
             accent="violet"
           />
@@ -189,7 +189,7 @@ export function DashboardView({
                 <div>
                   <h2 className="text-lg font-bold font-display">Your Recent Quizzes</h2>
                   <p className="text-xs text-[#6B6285] dark:text-[#988EB5]">
-                    Launch directly into a 50-learner live arena or assign as homework
+                    Launch directly into a 200-learner live arena or assign as homework
                   </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => onNavigate('library')}>
@@ -244,8 +244,8 @@ export function DashboardView({
               <ProgressBar
                 label="Active Learners Capacity"
                 value={user.activeStudentCount}
-                max={50}
-                valueText={`${user.activeStudentCount} / 50`}
+                max={200}
+                valueText={`${user.activeStudentCount} / 200`}
               />
 
               <ProgressBar

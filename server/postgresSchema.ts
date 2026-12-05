@@ -2,8 +2,8 @@ export const POSTGRES_SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS platform_config (
     id VARCHAR(64) NOT NULL PRIMARY KEY,
     default_monthly_ai_limit INT NOT NULL DEFAULT 20,
-    max_students_per_teacher INT NOT NULL DEFAULT 50,
-    max_live_participants INT NOT NULL DEFAULT 50,
+    max_students_per_teacher INT NOT NULL DEFAULT 200,
+    max_live_participants INT NOT NULL DEFAULT 200,
     maintenance_mode SMALLINT NOT NULL DEFAULT 0,
     updated_by VARCHAR(128) NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP

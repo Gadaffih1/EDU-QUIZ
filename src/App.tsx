@@ -176,8 +176,8 @@ function EduQuizzAppShell({
       listPromoMedia(false).catch(() => []),
       getPlatformConfig().catch(() => ({
         defaultMonthlyAiLimit: 20,
-        maxStudentsPerTeacher: 50,
-        maxLiveParticipants: 50,
+        maxStudentsPerTeacher: 200,
+        maxLiveParticipants: 200,
       })),
     ]);
 

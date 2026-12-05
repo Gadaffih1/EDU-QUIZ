@@ -63,7 +63,7 @@ async function startServer() {
     res.json({
       status: 'ok',
       service: 'EduQuiz by EduSmart Systems',
-      maxStudentsPerTeacher: 50,
+      maxStudentsPerTeacher: 200,
       maxLiveParticipants: MAX_LIVE_PARTICIPANTS,
       database: getTalkSasaDbStatus(),
       aiConfigured: isGeminiConfigured(),
@@ -74,7 +74,7 @@ async function startServer() {
   // Mount TalkSasa Auth + Data API Routes
   attachTalkSasaRoutes(app);
 
-  // Server-side enforcement of 50 active students per teacher
+  // Server-side enforcement of 200 active students per teacher
   app.post('/api/classes/validate-cap', requireAuth, (req: AuthenticatedRequest, res) => {
     const currentActive = Number(req.body?.currentActiveCount);
     const adding = Number(req.body?.addingCount ?? 1);
@@ -83,15 +83,15 @@ async function startServer() {
       return;
     }
     const nextTotal = currentActive + adding;
-    if (nextTotal > 50) {
+    if (nextTotal > 200) {
       res.status(403).json({
         allowed: false,
-        maxAllowed: 50,
-        error: 'Teacher student limit reached. Each teacher can manage a maximum of 50 active learners.',
+        maxAllowed: 200,
+        error: 'Teacher student limit reached. Each teacher can manage a maximum of 200 active learners.',
       });
       return;
     }
-    res.json({ allowed: true, nextTotal, maxAllowed: 50 });
+    res.json({ allowed: true, nextTotal, maxAllowed: 200 });
   });
 
   // AI Quota Status & Admin Limit Controls

@@ -801,7 +801,7 @@ export function attachTalkSasaRoutes(app: Express): void {
       }
 
       const cfg = await dbGetPlatformConfig();
-      const maxStudents = Math.min(50, cfg.maxStudentsPerTeacher || 50);
+      const maxStudents = Math.min(200, cfg.maxStudentsPerTeacher || 200);
       const activeCount = await dbCountTeacherActiveStudents(cls.teacherId);
       if (activeCount >= maxStudents) {
         res.status(403).json({
@@ -847,7 +847,7 @@ export function attachTalkSasaRoutes(app: Express): void {
 
       if (nextStatus === 'active') {
         const cfg = await dbGetPlatformConfig();
-        const maxStudents = Math.min(50, cfg.maxStudentsPerTeacher || 50);
+        const maxStudents = Math.min(200, cfg.maxStudentsPerTeacher || 200);
         const activeCount = await dbCountTeacherActiveStudents(existing.teacherId);
         if (activeCount >= maxStudents) {
           res.status(403).json({
@@ -883,7 +883,7 @@ export function attachTalkSasaRoutes(app: Express): void {
       const existing = await dbGetMembershipById(membershipId);
       if (!existing || existing.status !== 'active') {
         const cfg = await dbGetPlatformConfig();
-        const maxStudents = Math.min(50, cfg.maxStudentsPerTeacher || 50);
+        const maxStudents = Math.min(200, cfg.maxStudentsPerTeacher || 200);
         const activeCount = await dbCountTeacherActiveStudents(cls.teacherId);
         if (activeCount >= maxStudents) {
           res.status(403).json({

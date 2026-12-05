@@ -17,7 +17,7 @@ const VIDEO_CHAPTERS = [
   {
     timeLabel: '0:00 – 0:30',
     heading: '01. Live Classroom Arenas',
-    caption: 'Up to 50 learners join in seconds via 6-digit PIN or QR code on any Android phone or tablet.',
+    caption: 'Up to 200 learners join in seconds via 6-digit PIN or QR code on any Android phone or tablet.',
     image: EDUQUIZZ_IMAGES.liveArena,
   },
   {

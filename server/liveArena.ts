@@ -10,7 +10,7 @@ import type {
   StudentQuestion,
 } from '../src/types/eduquizz.ts';
 
-export const MAX_LIVE_PARTICIPANTS = 50;
+export const MAX_LIVE_PARTICIPANTS = 200;
 const SESSION_IDLE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const TEAM_NAMES = ['Team Mara', 'Team Rift', 'Team Amboseli', 'Team Serengeti'];
 

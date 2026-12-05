@@ -342,7 +342,7 @@ export function AuthPage({
                       value={role}
                       onChange={setRole}
                       options={[
-                        { value: 'teacher', label: 'Teacher (Free · 50 learners)' },
+                        { value: 'teacher', label: 'Teacher (Free · 200 learners)' },
                         { value: 'student', label: 'Student (Free)' },
                       ]}
                     />

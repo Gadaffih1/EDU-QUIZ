@@ -1,13 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, Save, Sparkles, Trash2, Upload } from 'lucide-react';
 import type {
   AiQuotaRecord,
   CurriculumNode,
-  DifficultyLevel,
   GradeBand,
   QuestionType,
   Quiz,
-  QuizLanguage,
   QuizQuestion,
   UserProfile,
 } from '../types/eduquizz.ts';
@@ -15,7 +13,6 @@ import {
   EDUQUIZZ_IMAGES,
   KENYAN_CBC_GRADES,
   KENYAN_LEARNING_AREAS,
-  SAMPLE_CURRICULUM_NODES,
 } from '../data/sampleData.ts';
 import {
   getAuthHeaders,
@@ -108,7 +105,7 @@ function createBlankQuestion(type: QuestionType = 'multiple_choice'): QuizQuesti
 export function QuizCreatorView({
   user,
   editingQuiz,
-  curriculumNodes,
+  curriculumNodes: _curriculumNodes,
   aiQuota,
   onSaved,
   onQuotaUpdated,
@@ -124,11 +121,6 @@ export function QuizCreatorView({
   const [description, setDescription] = useState(editingQuiz?.description || '');
   const [grade, setGrade] = useState(editingQuiz?.grade || 'Grade 7');
   const [learningArea, setLearningArea] = useState(editingQuiz?.learningArea || 'Integrated Science');
-  const [strand, setStrand] = useState(editingQuiz?.strand || '');
-  const [subStrand, setSubStrand] = useState(editingQuiz?.subStrand || '');
-  const [learningOutcome, setLearningOutcome] = useState(editingQuiz?.learningOutcome || '');
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>(editingQuiz?.difficulty || 'Proficient');
-  const [language, setLanguage] = useState<QuizLanguage>(editingQuiz?.language || 'English');
   const [questions, setQuestions] = useState<QuizQuestion[]>(
     editingQuiz && editingQuiz.questions.length > 0 ? editingQuiz.questions : [createBlankQuestion('multiple_choice')]
   );
@@ -144,28 +136,8 @@ export function QuizCreatorView({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  const allNodes = useMemo(
-    () => (curriculumNodes.length > 0 ? curriculumNodes : SAMPLE_CURRICULUM_NODES),
-    [curriculumNodes]
-  );
-
   const gradeBand: GradeBand =
     KENYAN_CBC_GRADES.find((g) => g.grade === grade)?.band || 'Grades 7-9';
-
-  const matchingCurriculum = useMemo(
-    () => allNodes.filter((n) => n.grade === grade && n.learningArea === learningArea),
-    [allNodes, grade, learningArea]
-  );
-
-  const applyCurriculumNode = (nodeId: string) => {
-    const node = allNodes.find((n) => n.id === nodeId);
-    if (!node) return;
-    setGrade(node.grade);
-    setLearningArea(node.learningArea);
-    setStrand(node.strand);
-    setSubStrand(node.subStrand);
-    setLearningOutcome(node.learningOutcome);
-  };
 
   const updateQuestion = (index: number, patch: Partial<QuizQuestion>) => {
     setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)));
@@ -196,8 +168,8 @@ export function QuizCreatorView({
   };
 
   const handleGenerateWithAi = async () => {
-    if (!aiTopic.trim() && !subStrand.trim()) {
-      setError('Enter a topic or CBC sub-strand before generating AI draft questions.');
+    if (!aiTopic.trim()) {
+      setError('Enter a topic focus before generating AI draft questions.');
       return;
     }
     setAiLoading(true);
@@ -211,14 +183,14 @@ export function QuizCreatorView({
         body: JSON.stringify({
           grade,
           learningArea,
-          strand,
-          subStrand,
-          learningOutcome,
-          topic: aiTopic.trim() || subStrand.trim(),
+          strand: editingQuiz?.strand || '',
+          subStrand: editingQuiz?.subStrand || '',
+          learningOutcome: editingQuiz?.learningOutcome || '',
+          topic: aiTopic.trim(),
           questionCount: aiCount,
           questionType: aiType,
-          difficulty,
-          language,
+          difficulty: editingQuiz?.difficulty || 'Proficient',
+          language: editingQuiz?.language || 'English',
           syncedUsedCount: aiQuota?.usedCount ?? 0,
           syncedMonthlyLimit: aiQuota?.monthlyLimit ?? 20,
         }),
@@ -234,7 +206,7 @@ export function QuizCreatorView({
         });
         setAiGenerated(true);
         if (!title.trim()) {
-          setTitle(`${grade} ${learningArea}: ${aiTopic.trim() || subStrand.trim()}`);
+          setTitle(`${grade} ${learningArea}: ${aiTopic.trim()}`);
         }
         if (aiQuota) {
           const updated = await recordAiQuotaConsumption(aiQuota);
@@ -273,11 +245,11 @@ export function QuizCreatorView({
         grade,
         gradeBand,
         learningArea,
-        strand,
-        subStrand,
-        learningOutcome,
-        difficulty,
-        language,
+        strand: editingQuiz?.strand || '',
+        subStrand: editingQuiz?.subStrand || '',
+        learningOutcome: editingQuiz?.learningOutcome || '',
+        difficulty: editingQuiz?.difficulty || 'Proficient',
+        language: editingQuiz?.language || 'English',
         libraryScope: mode === 'submit_shared' ? 'shared' : 'private',
         moderationStatus:
           mode === 'submit_shared' ? 'pending_review' : mode === 'published' ? 'published' : 'draft',
@@ -375,86 +347,6 @@ export function QuizCreatorView({
                 {KENYAN_LEARNING_AREAS.map((a) => (
                   <option key={a} value={a}>{a}</option>
                 ))}
-              </select>
-            </div>
-          </div>
-
-          {matchingCurriculum.length > 0 && (
-            <div>
-              <label className="block text-xs font-medium text-[#6D28D9] dark:text-[#C084FC] mb-1">
-                Quick-Fill from Stored CBC Curriculum Record
-              </label>
-              <select
-                defaultValue=""
-                onChange={(e) => applyCurriculumNode(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#F5F3FF] dark:bg-[#1E1832] border border-[#DDD6FE] dark:border-[#3B2E63] text-sm"
-              >
-                <option value="">Select a strand / sub-strand...</option>
-                {matchingCurriculum.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.strand} → {n.subStrand} ({n.verificationStatus === 'verified' ? 'Verified' : 'Sample Preview'})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Strand</label>
-              <input
-                type="text"
-                value={strand}
-                onChange={(e) => setStrand(e.target.value)}
-                placeholder="e.g. Mixtures, Elements & Compounds"
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Sub-strand</label>
-              <input
-                type="text"
-                value={subStrand}
-                onChange={(e) => setSubStrand(e.target.value)}
-                placeholder="e.g. Separation of Mixtures"
-                className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Learning Outcome</label>
-            <input
-              type="text"
-              value={learningOutcome}
-              onChange={(e) => setLearningOutcome(e.target.value)}
-              placeholder="Specify the target CBC learning outcome..."
-              className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Difficulty</label>
-              <select
-                value={difficulty}
-                onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              >
-                {(['Foundational', 'Developing', 'Proficient', 'Advanced'] as DifficultyLevel[]).map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">Language</label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as QuizLanguage)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
-              >
-                <option value="English">English</option>
-                <option value="Kiswahili">Kiswahili</option>
               </select>
             </div>
           </div>

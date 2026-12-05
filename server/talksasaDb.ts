@@ -48,8 +48,8 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS platform_config (
     id VARCHAR(64) NOT NULL PRIMARY KEY,
     default_monthly_ai_limit INT NOT NULL DEFAULT 20,
-    max_students_per_teacher INT NOT NULL DEFAULT 50,
-    max_live_participants INT NOT NULL DEFAULT 50,
+    max_students_per_teacher INT NOT NULL DEFAULT 200,
+    max_live_participants INT NOT NULL DEFAULT 200,
     maintenance_mode TINYINT(1) NOT NULL DEFAULT 0,
     updated_by VARCHAR(128) NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -265,8 +265,8 @@ const SCHEMA_STATEMENTS: string[] = [
 
 const DEFAULT_CONFIG: PlatformConfig = {
   defaultMonthlyAiLimit: 20,
-  maxStudentsPerTeacher: 50,
-  maxLiveParticipants: 50,
+  maxStudentsPerTeacher: 200,
+  maxLiveParticipants: 200,
   maintenanceMode: false,
   updatedBy: 'talksasa_seed',
 };
@@ -352,7 +352,7 @@ const SEED_PROMO_MEDIA: PromoMediaItem[] = [
     type: 'slide',
     title: 'Live Classroom Arenas Built for Kenyan Schools',
     subtitle: 'EduSmart Systems · Interactive Learning',
-    description: 'Host energized 50-learner quiz competitions on Android phones, tablets, and projectors with instant QR join and real-time leaderboards.',
+    description: 'Host energized 200-learner quiz competitions on Android phones, tablets, and projectors with instant QR join and real-time leaderboards.',
     mediaUrl: '/src/assets/images/edusmart_showcase_arena_1796379997952.jpg',
     destinationUrl: 'https://edusmart.co.ke',
     ctaLabel: 'Explore EduSmart',
@@ -560,7 +560,13 @@ function seedMemoryDefaults() {
  * and seeds all baseline settings, Super Admin shell, CBC curriculum, and promotional items.
  */
 export async function initAndSeedTalkSasaDb(): Promise<TalkSasaDbStatus> {
-  const connectionString = (process.env.DATABASE_URL || '').trim();
+  let connectionString = (process.env.DATABASE_URL || '').trim();
+  if (
+    (connectionString.startsWith('"') && connectionString.endsWith('"')) ||
+    (connectionString.startsWith("'") && connectionString.endsWith("'"))
+  ) {
+    connectionString = connectionString.slice(1, -1).trim();
+  }
   if (!connectionString) {
     if (process.env.NODE_ENV === 'production' || process.env.TALKSASA_DB_HOST) {
       throw new Error('PostgreSQL DATABASE_URL is required. MySQL TALKSASA_DB_* settings are no longer supported for the live database.');
@@ -588,10 +594,50 @@ export async function initAndSeedTalkSasaDb(): Promise<TalkSasaDbStatus> {
     throw new Error('DATABASE_URL must identify a PostgreSQL host and database.');
   }
 
-  pool = new pg.Pool({ connectionString, max: 10 });
+  if (pool) {
+    const previousPool = pool;
+    pool = null;
+    await previousPool.end().catch(() => {});
+  }
 
-  // Verify connectivity and run idempotent schema creation
-  await pool.query('SELECT 1');
+  pool = new pg.Pool({
+    connectionString,
+    max: 10,
+    connectionTimeoutMillis: 5000,
+  });
+  pool.on('error', (err) => {
+    console.error('[Database] Unexpected idle PostgreSQL client error:', err instanceof Error ? err.message : err);
+  });
+
+  // Verify connectivity before applying idempotent schema creation
+  try {
+    await pool.query('SELECT 1');
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const message = err instanceof Error ? err.message : String(err);
+    const failedPool = pool;
+    pool = null;
+    await failedPool.end().catch(() => {});
+
+    if (process.env.NODE_ENV !== 'production') {
+      seedMemoryDefaults();
+      dbStatus = {
+        provider: 'PostgreSQL',
+        mode: 'preview_memory_awaiting_talksasa_env',
+        connected: false,
+        hostConfigured: true,
+        databaseName: url.pathname.slice(1),
+        seeded: true,
+      };
+      console.warn(
+        `[Database] Could not reach PostgreSQL host "${url.hostname}" (${code || message}) in development/preview mode; falling back to seeded in-memory preview store.`
+      );
+      return dbStatus;
+    }
+
+    throw err;
+  }
+
   for (const ddl of POSTGRES_SCHEMA_STATEMENTS) {
     await pool.query(ddl);
   }
@@ -894,8 +940,8 @@ export async function dbGetPlatformConfig(): Promise<PlatformConfig> {
   const r = rows[0];
   return {
     defaultMonthlyAiLimit: Number(r.default_monthly_ai_limit ?? 20),
-    maxStudentsPerTeacher: Number(r.max_students_per_teacher ?? 50),
-    maxLiveParticipants: Number(r.max_live_participants ?? 50),
+    maxStudentsPerTeacher: Number(r.max_students_per_teacher ?? 200),
+    maxLiveParticipants: Number(r.max_live_participants ?? 200),
     maintenanceMode: Boolean(r.maintenance_mode),
     updatedBy: r.updated_by ? String(r.updated_by) : undefined,
     updatedAt: toIso(r.updated_at),
@@ -905,8 +951,8 @@ export async function dbGetPlatformConfig(): Promise<PlatformConfig> {
 export async function dbSavePlatformConfig(config: PlatformConfig, actorUid: string): Promise<PlatformConfig> {
   const safe: PlatformConfig = {
     defaultMonthlyAiLimit: Math.max(0, Math.min(500, Number(config.defaultMonthlyAiLimit) || 20)),
-    maxStudentsPerTeacher: Math.max(1, Math.min(50, Number(config.maxStudentsPerTeacher) || 50)),
-    maxLiveParticipants: Math.max(1, Math.min(50, Number(config.maxLiveParticipants) || 50)),
+    maxStudentsPerTeacher: Math.max(1, Math.min(200, Number(config.maxStudentsPerTeacher) || 200)),
+    maxLiveParticipants: Math.max(1, Math.min(200, Number(config.maxLiveParticipants) || 200)),
     maintenanceMode: Boolean(config.maintenanceMode),
     updatedBy: actorUid,
     updatedAt: new Date().toISOString(),

@@ -411,8 +411,8 @@ export async function getPlatformConfig(): Promise<PlatformConfig> {
   } catch {
     return {
       defaultMonthlyAiLimit: 20,
-      maxStudentsPerTeacher: 50,
-      maxLiveParticipants: 50,
+      maxStudentsPerTeacher: 200,
+      maxLiveParticipants: 200,
       maintenanceMode: false,
     };
   }

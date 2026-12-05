@@ -195,15 +195,15 @@ export function ClassesView({
         <div>
           <h1 className="text-2xl font-bold font-display">Class & Learner Management</h1>
           <p className="text-sm text-[#5C5375] dark:text-[#A99FC4]">
-            Organise learners by Kenyan CBC grade and learning area. Maximum 50 active learners per teacher, enforced on the server.
+            Organise learners by Kenyan CBC grade and learning area. Maximum 200 active learners per teacher, enforced on the server.
           </p>
         </div>
         <div className="w-full md:w-72">
           <ProgressBar
             label="Active Learner Quota"
             value={user.activeStudentCount}
-            max={50}
-            valueText={`${user.activeStudentCount} / 50 active`}
+            max={200}
+            valueText={`${user.activeStudentCount} / 200 active`}
           />
         </div>
       </div>
@@ -354,10 +354,10 @@ export function ClassesView({
                   required
                   value={newLearnerName}
                   onChange={(e) => setNewLearnerName(e.target.value)}
-                  placeholder="Add learner full name (counts toward 50 active cap)"
+                  placeholder="Add learner full name (counts toward 200 active cap)"
                   className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] text-sm"
                 />
-                <Button type="submit" disabled={busy || user.activeStudentCount >= 50}>
+                <Button type="submit" disabled={busy || user.activeStudentCount >= 200}>
                   <UserPlus className="w-4 h-4" />
                   Add Learner
                 </Button>

@@ -371,7 +371,7 @@ export const DEFAULT_PROMO_MEDIA: PromoMediaItem[] = [
     type: 'slide',
     title: 'Live Classroom Arenas Built for Kenyan Schools',
     subtitle: 'EduSmart Systems · Interactive Learning',
-    description: 'Host energized 50-learner quiz competitions on Android phones, tablets, and projectors with instant QR join and real-time leaderboards.',
+    description: 'Host energized 200-learner quiz competitions on Android phones, tablets, and projectors with instant QR join and real-time leaderboards.',
     mediaUrl: EDUQUIZZ_IMAGES.liveArena,
     destinationUrl: 'https://edusmart.co.ke',
     ctaLabel: 'Explore EduSmart',

@@ -398,7 +398,7 @@ export function LiveArenaView({
         <div>
           <h1 className="text-2xl font-bold font-display">EduQuiz Live Multiplayer Arena</h1>
           <p className="text-sm text-[#5C5375] dark:text-[#A99FC4]">
-            Real-time WebSocket quiz engine · Server-authoritative timers & scores · Up to 50 live participants
+            Real-time WebSocket quiz engine · Server-authoritative timers & scores · Up to 200 live participants
           </p>
         </div>
 
@@ -576,7 +576,7 @@ export function LiveArenaView({
                     onClick={() => sendHostCommand('host:start')}
                   >
                     <Play className="w-4 h-4" />
-                    Start Live Quiz ({roomState.participantCount}/50)
+                    Start Live Quiz ({roomState.participantCount}/200)
                   </Button>
                   <Button variant="outline" onClick={exitSession}>Cancel</Button>
                 </div>
@@ -586,7 +586,7 @@ export function LiveArenaView({
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-bold font-display flex items-center gap-2">
                     <Users className="w-5 h-5 text-[#6D28D9]" />
-                    Connected Learners ({(roomState.participants || []).length} / 50)
+                    Connected Learners ({(roomState.participants || []).length} / 200)
                   </h2>
                   <span className="text-xs text-[#6B6285] dark:text-[#988EB5]">
                     {roomState.quizTitle}

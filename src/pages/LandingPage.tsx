@@ -88,7 +88,7 @@ export function LandingPage({
                 Play. Learn. Compete. Excel.
               </h1>
               <p className="mt-5 text-base sm:text-lg text-[#52496B] dark:text-[#B4ABC9] max-w-xl leading-relaxed">
-                Run live multiplayer classroom quizzes for up to 50 learners, author CBC-aligned assessments across 8 question types, and track strand mastery in real time.
+                Run live multiplayer classroom quizzes for up to 200 learners, author CBC-aligned assessments across 8 question types, and track strand mastery in real time.
               </p>
 
               {/* Primary Hero Actions */}
@@ -152,7 +152,7 @@ export function LandingPage({
                 detailColor: 'text-[#4C1D95] dark:text-[#DDD6FE]',
               },
               {
-                metric: '50 Learners',
+                metric: '200 Learners',
                 detail: 'Concurrent live arena & teacher cap',
                 tint: 'sky' as const,
                 metricColor: 'text-[#0C4A6E] dark:text-[#BAE6FD]',
@@ -202,7 +202,7 @@ export function LandingPage({
                     01. Live Quiz Arena · WebSocket Engine
                   </p>
                   <h3 className="mt-2 text-2xl font-bold font-display text-[#2E1065] dark:text-white">
-                    Server-authoritative multiplayer quizzes for up to 50 learners
+                    Server-authoritative multiplayer quizzes for up to 200 learners
                   </h3>
                   <p className="mt-3 text-sm sm:text-base text-[#432B78] dark:text-[#DDD6FE] leading-relaxed">
                     Launch a live game with a unique 6-digit PIN and scannable QR code. Synchronized server timers, automatic reconnection for dropped mobile connections, individual or team play, and animated top-three podium celebrations keep every learner engaged without distractions.
