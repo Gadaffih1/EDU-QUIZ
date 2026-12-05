@@ -51,7 +51,7 @@ async function startServer() {
 
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '6mb' }));
 
   const aiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, keyPrefix: 'ai' });
   const apiRateLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 180, keyPrefix: 'api' });

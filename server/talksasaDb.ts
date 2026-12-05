@@ -8,14 +8,33 @@ import type {
   AuditLogEntry,
   BadgeRecord,
   ClassMembership,
+  CmsPost,
+  ContentCategory,
   CurriculumNode,
   LiveSessionSummary,
+  MediaUploadItem,
   PlatformConfig,
   PromoMediaItem,
   Quiz,
+  SiteSectionItem,
   TeacherClass,
   UserProfile,
 } from '../src/types/eduquizz.ts';
+
+export interface StoredMediaUploadRecord extends MediaUploadItem {
+  dataBase64?: string | null;
+}
+
+export const SUPERADMIN_FULL_PERMISSIONS: readonly string[] = [
+  'parts:add', 'parts:edit', 'parts:remove',
+  'sections:add', 'sections:edit', 'sections:remove',
+  'users:add', 'users:edit', 'users:remove',
+  'posts:add', 'posts:edit', 'posts:remove',
+  'images:add', 'images:edit', 'images:remove',
+  'videos:add', 'videos:edit', 'videos:remove',
+  'categories:add', 'categories:edit', 'categories:remove',
+  'uploads:add', 'uploads:edit', 'uploads:remove',
+];
 
 export interface StoredUserRecord extends UserProfile {
   passwordHash: string | null;
@@ -176,6 +195,8 @@ const SCHEMA_STATEMENTS: string[] = [
     allow_review TINYINT(1) NOT NULL DEFAULT 1,
     student_questions_json LONGTEXT NOT NULL,
     encrypted_answer_key LONGTEXT NOT NULL,
+    share_pin VARCHAR(12) NULL,
+    share_enabled TINYINT(1) NOT NULL DEFAULT 1,
     status ENUM('scheduled', 'active', 'closed') NOT NULL DEFAULT 'active',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -260,6 +281,66 @@ const SCHEMA_STATEMENTS: string[] = [
     target_id VARCHAR(128) NOT NULL,
     summary VARCHAR(300) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS site_sections (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    page_key ENUM('landing', 'dashboard', 'promo', 'footer') NOT NULL DEFAULT 'landing',
+    section_key VARCHAR(80) NOT NULL,
+    part_type ENUM('hero', 'feature', 'banner', 'announcement', 'spotlight', 'custom') NOT NULL DEFAULT 'custom',
+    title VARCHAR(180) NOT NULL,
+    subtitle VARCHAR(180) NULL,
+    body TEXT NOT NULL,
+    media_url VARCHAR(512) NULL,
+    media_type ENUM('none', 'image', 'video') NOT NULL DEFAULT 'none',
+    cta_label VARCHAR(80) NULL,
+    cta_url VARCHAR(512) NULL,
+    display_order INT NOT NULL DEFAULT 0,
+    visible TINYINT(1) NOT NULL DEFAULT 1,
+    updated_by VARCHAR(128) NOT NULL DEFAULT 'superadmin_talksasa_root',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS content_categories (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(120) NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    color VARCHAR(32) NOT NULL DEFAULT '#6D28D9',
+    display_order INT NOT NULL DEFAULT 0,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS cms_posts (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    title VARCHAR(180) NOT NULL,
+    slug VARCHAR(180) NOT NULL,
+    excerpt TEXT NOT NULL,
+    body TEXT NOT NULL,
+    category_id VARCHAR(128) NULL,
+    category_name VARCHAR(100) NULL,
+    cover_image_url VARCHAR(512) NULL,
+    video_url VARCHAR(512) NULL,
+    author_id VARCHAR(128) NOT NULL,
+    author_name VARCHAR(100) NOT NULL,
+    status ENUM('draft', 'published') NOT NULL DEFAULT 'published',
+    featured TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS media_uploads (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    title VARCHAR(160) NOT NULL,
+    media_type ENUM('image', 'video', 'document') NOT NULL DEFAULT 'image',
+    category_id VARCHAR(128) NULL,
+    mime_type VARCHAR(120) NOT NULL,
+    file_name VARCHAR(180) NOT NULL,
+    file_size INT NOT NULL DEFAULT 0,
+    storage_url VARCHAR(512) NOT NULL,
+    data_base64 LONGTEXT NULL,
+    uploaded_by VARCHAR(128) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
@@ -430,6 +511,152 @@ const SEED_PROMO_MEDIA: PromoMediaItem[] = [
   },
 ];
 
+const SEED_CONTENT_CATEGORIES: ContentCategory[] = [
+  {
+    id: 'cat_cbc_news',
+    name: 'CBC News & Updates',
+    slug: 'cbc-news-updates',
+    description: 'Platform announcements, term updates, and Kenyan CBC assessment news.',
+    color: '#6D28D9',
+    order: 1,
+    active: true,
+  },
+  {
+    id: 'cat_teacher_guides',
+    name: 'Teacher Guides',
+    slug: 'teacher-guides',
+    description: 'Step-by-step classroom workflows for live quizzes, homework, and reporting.',
+    color: '#0284C7',
+    order: 2,
+    active: true,
+  },
+  {
+    id: 'cat_live_competitions',
+    name: 'Live Competitions',
+    slug: 'live-competitions',
+    description: 'Inter-class and whole-school live arena quiz challenges for up to 200 learners.',
+    color: '#059669',
+    order: 3,
+    active: true,
+  },
+  {
+    id: 'cat_stem_revision',
+    name: 'STEM & Revision',
+    slug: 'stem-revision',
+    description: 'Diagram-based STEM activities, lab questions, and revision packs for Grades 1-12.',
+    color: '#DB2777',
+    order: 4,
+    active: true,
+  },
+];
+
+const SEED_SITE_SECTIONS: SiteSectionItem[] = [
+  {
+    id: 'sec_school_rollout_banner',
+    pageKey: 'landing',
+    sectionKey: 'school-rollout-banner',
+    partType: 'announcement',
+    title: 'Whole-School Live Arenas Now Support Up to 200 Learners',
+    subtitle: 'EduSmart Systems · Termly Rollout',
+    body: 'Run inter-stream CBC challenges across Lower Primary, Upper Primary, Junior School, and Senior School with instant QR code join and zero downloads.',
+    mediaUrl: '/src/assets/images/edusmart_showcase_arena_1796379997952.jpg',
+    mediaType: 'image',
+    ctaLabel: 'Explore EduSmart',
+    ctaUrl: 'https://edusmart.co.ke',
+    order: 1,
+    visible: true,
+    updatedBy: 'superadmin_talksasa_root',
+  },
+  {
+    id: 'sec_stem_studio_part',
+    pageKey: 'landing',
+    sectionKey: 'stem-assessment-part',
+    partType: 'spotlight',
+    title: 'Visual Lab & Diagram Assessments Built for Kenyan Classrooms',
+    subtitle: 'Managed Site Part · STEM Spotlight',
+    body: 'Upload custom lab images, educational videos, and structured CBC question drafts directly from the Super Administration Console or Teacher Studio.',
+    mediaUrl: '/src/assets/images/edusmart_showcase_stem_1796379997800.jpg',
+    mediaType: 'image',
+    ctaLabel: 'Visit CBE Hub',
+    ctaUrl: 'https://cbe.edusmart.co.ke',
+    order: 2,
+    visible: true,
+    updatedBy: 'superadmin_talksasa_root',
+  },
+];
+
+const SEED_CMS_POSTS: CmsPost[] = [
+  {
+    id: 'post_welcome_eduquiz',
+    title: 'How Kenyan Schools Run 200-Learner Live CBC Quiz Competitions',
+    slug: 'how-kenyan-schools-run-200-learner-live-cbc-quiz-competitions',
+    excerpt: 'Use 6-digit PINs, scannable QR codes, and balanced speed + accuracy scoring on Android phones and classroom projectors.',
+    body: 'EduQuiz enables teachers to launch synchronized live multiplayer sessions for up to 200 learners at once. Scores and timers are verified on the server, while automatic reconnection keeps learners in the game even on mobile data.',
+    categoryId: 'cat_live_competitions',
+    categoryName: 'Live Competitions',
+    coverImageUrl: '/src/assets/images/edusmart_showcase_arena_1796379997952.jpg',
+    videoUrl: '',
+    authorId: 'superadmin_talksasa_root',
+    authorName: 'EduQuiz Super Administrator',
+    status: 'published',
+    featured: true,
+  },
+  {
+    id: 'post_cbc_ai_drafts',
+    title: 'Authoring CBC Quizzes Faster with Editable AI Question Drafts',
+    slug: 'authoring-cbc-quizzes-faster-with-editable-ai-question-drafts',
+    excerpt: 'Combine teacher expertise with AI-assisted drafts across multiple choice, ordering, matching, and short-answer items.',
+    body: 'Teachers can generate editable question drafts aligned to Grades 1-12 learning areas in seconds, inspect every explanation and answer key, and publish straight to private classes or the moderated Shared Library.',
+    categoryId: 'cat_teacher_guides',
+    categoryName: 'Teacher Guides',
+    coverImageUrl: '/src/assets/images/edusmart_showcase_analytics_1796379995528.jpg',
+    videoUrl: '',
+    authorId: 'superadmin_talksasa_root',
+    authorName: 'EduQuiz Super Administrator',
+    status: 'published',
+    featured: false,
+  },
+];
+
+const SEED_MEDIA_UPLOADS: StoredMediaUploadRecord[] = [
+  {
+    id: 'media_seed_arena',
+    title: 'Live Classroom Arena Showcase',
+    mediaType: 'image',
+    categoryId: 'cat_live_competitions',
+    mimeType: 'image/jpeg',
+    fileName: 'edusmart_showcase_arena.jpg',
+    fileSize: 184320,
+    storageUrl: '/src/assets/images/edusmart_showcase_arena_1796379997952.jpg',
+    uploadedBy: 'superadmin_talksasa_root',
+    dataBase64: null,
+  },
+  {
+    id: 'media_seed_analytics',
+    title: 'CBC Analytics Center Visual',
+    mediaType: 'image',
+    categoryId: 'cat_teacher_guides',
+    mimeType: 'image/jpeg',
+    fileName: 'edusmart_showcase_analytics.jpg',
+    fileSize: 162400,
+    storageUrl: '/src/assets/images/edusmart_showcase_analytics_1796379995528.jpg',
+    uploadedBy: 'superadmin_talksasa_root',
+    dataBase64: null,
+  },
+  {
+    id: 'media_seed_stem',
+    title: 'Junior & Senior School STEM Lab',
+    mediaType: 'image',
+    categoryId: 'cat_stem_revision',
+    mimeType: 'image/jpeg',
+    fileName: 'edusmart_showcase_stem.jpg',
+    fileSize: 175900,
+    storageUrl: '/src/assets/images/edusmart_showcase_stem_1796379997800.jpg',
+    uploadedBy: 'superadmin_talksasa_root',
+    dataBase64: null,
+  },
+];
+
 // In-memory store strictly for local preview before database secrets are attached
 const mem = {
   config: { ...DEFAULT_CONFIG } as PlatformConfig,
@@ -445,6 +672,10 @@ const mem = {
   liveRecords: new Map<string, LiveSessionSummary>(),
   aiQuotas: new Map<string, AiQuotaRecord>(),
   promoMedia: new Map<string, PromoMediaItem>(),
+  siteSections: new Map<string, SiteSectionItem>(),
+  categories: new Map<string, ContentCategory>(),
+  posts: new Map<string, CmsPost>(),
+  mediaUploads: new Map<string, StoredMediaUploadRecord>(),
   auditLogs: [] as AuditLogEntry[],
 };
 
@@ -541,6 +772,19 @@ function seedMemoryDefaults() {
   for (const promo of SEED_PROMO_MEDIA) {
     if (!mem.promoMedia.has(promo.id)) mem.promoMedia.set(promo.id, promo);
   }
+  const nowIso = new Date().toISOString();
+  for (const cat of SEED_CONTENT_CATEGORIES) {
+    if (!mem.categories.has(cat.id)) mem.categories.set(cat.id, { ...cat, createdAt: nowIso, updatedAt: nowIso });
+  }
+  for (const sec of SEED_SITE_SECTIONS) {
+    if (!mem.siteSections.has(sec.id)) mem.siteSections.set(sec.id, { ...sec, createdAt: nowIso, updatedAt: nowIso });
+  }
+  for (const post of SEED_CMS_POSTS) {
+    if (!mem.posts.has(post.id)) mem.posts.set(post.id, { ...post, createdAt: nowIso, updatedAt: nowIso });
+  }
+  for (const media of SEED_MEDIA_UPLOADS) {
+    if (!mem.mediaUploads.has(media.id)) mem.mediaUploads.set(media.id, { ...media, createdAt: nowIso, updatedAt: nowIso });
+  }
   if (mem.auditLogs.length === 0) {
     mem.auditLogs.push({
       id: 'log_talksasa_seed_init',
@@ -549,8 +793,8 @@ function seedMemoryDefaults() {
       action: 'TALKSASA_DB_INITIALIZED',
       targetType: 'platformConfig',
       targetId: 'global',
-      summary: 'Initialized and seeded EduQuiz settings, CBC curriculum, and EduSmart showcase.',
-      createdAt: new Date().toISOString(),
+      summary: 'Initialized and seeded EduQuiz settings, Superadmin full CMS rights, categories, sections, posts, and media library.',
+      createdAt: nowIso,
     });
   }
 }
@@ -677,11 +921,47 @@ export async function initAndSeedTalkSasaDb(): Promise<TalkSasaDbStatus> {
     );
   }
 
+  // Idempotent seed: Content Categories
+  for (const c of SEED_CONTENT_CATEGORIES) {
+    await pool.query(
+      `INSERT INTO content_categories (id, name, slug, description, color, display_order, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+      [c.id, c.name, c.slug, c.description, c.color, c.order, c.active ? 1 : 0]
+    );
+  }
+
+  // Idempotent seed: Site Sections & Parts
+  for (const s of SEED_SITE_SECTIONS) {
+    await pool.query(
+      `INSERT INTO site_sections (id, page_key, section_key, part_type, title, subtitle, body, media_url, media_type, cta_label, cta_url, display_order, visible, updated_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT DO NOTHING`,
+      [s.id, s.pageKey, s.sectionKey, s.partType, s.title, s.subtitle || '', s.body, s.mediaUrl || '', s.mediaType, s.ctaLabel || '', s.ctaUrl || '', s.order, s.visible ? 1 : 0, s.updatedBy || 'superadmin_talksasa_root']
+    );
+  }
+
+  // Idempotent seed: CMS Posts
+  for (const post of SEED_CMS_POSTS) {
+    await pool.query(
+      `INSERT INTO cms_posts (id, title, slug, excerpt, body, category_id, category_name, cover_image_url, video_url, author_id, author_name, status, featured)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING`,
+      [post.id, post.title, post.slug, post.excerpt, post.body, post.categoryId || null, post.categoryName || '', post.coverImageUrl || '', post.videoUrl || '', post.authorId, post.authorName, post.status, post.featured ? 1 : 0]
+    );
+  }
+
+  // Idempotent seed: Media & Uploads Library
+  for (const m of SEED_MEDIA_UPLOADS) {
+    await pool.query(
+      `INSERT INTO media_uploads (id, title, media_type, category_id, mime_type, file_name, file_size, storage_url, data_base64, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+      [m.id, m.title, m.mediaType, m.categoryId || null, m.mimeType, m.fileName, m.fileSize, m.storageUrl, m.dataBase64 || null, m.uploadedBy]
+    );
+  }
+
   // Idempotent seed: initial audit entry
   await pool.query(
     `INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, summary)
      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
-    ['log_talksasa_seed_init', 'superadmin_talksasa_root', SUPERADMIN_EMAIL, 'TALKSASA_DB_INITIALIZED', 'platformConfig', 'global', 'Initialized and seeded EduQuiz schema and settings on TalkSasa hosting database.']
+    ['log_talksasa_seed_init', 'superadmin_talksasa_root', SUPERADMIN_EMAIL, 'TALKSASA_DB_INITIALIZED', 'platformConfig', 'global', 'Initialized and seeded EduQuiz schema, Superadmin full CMS rights, categories, sections, posts, and media library.']
   );
 
   dbStatus = {
@@ -862,6 +1142,71 @@ export async function dbAdminUpdateUserRoleOrStatus(
     targetUid,
   ]);
   return stripPasswordHash({ ...existing, role: nextRole, status: nextStatus });
+}
+
+export async function dbAdminUpdateUserFull(
+  targetUid: string,
+  updates: {
+    displayName?: string;
+    publicAlias?: string;
+    email?: string;
+    role?: UserProfile['role'];
+    status?: 'active' | 'suspended';
+    school?: string;
+    county?: string;
+    gradeFocus?: string;
+    passwordHash?: string;
+  }
+): Promise<UserProfile | null> {
+  const existing = await dbFindUserByUid(targetUid);
+  if (!existing) return null;
+
+  const merged: StoredUserRecord = {
+    ...existing,
+    displayName: updates.displayName !== undefined ? updates.displayName.trim().slice(0, 80) : existing.displayName,
+    publicAlias: updates.publicAlias !== undefined ? updates.publicAlias.trim().slice(0, 40) : existing.publicAlias,
+    email: updates.email !== undefined ? updates.email.trim().toLowerCase().slice(0, 160) : existing.email,
+    role: updates.role || existing.role,
+    status: updates.status || existing.status,
+    school: updates.school !== undefined ? updates.school.trim().slice(0, 120) : existing.school,
+    county: updates.county !== undefined ? updates.county.trim().slice(0, 60) : existing.county,
+    gradeFocus: updates.gradeFocus !== undefined ? updates.gradeFocus.trim().slice(0, 40) : existing.gradeFocus,
+    passwordHash: updates.passwordHash !== undefined ? updates.passwordHash : existing.passwordHash,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (!pool) {
+    mem.users.set(targetUid, merged);
+    return stripPasswordHash(merged);
+  }
+
+  await pool.query(
+    `UPDATE users SET
+      display_name = $1, public_alias = $2, email = $3, role = $4, status = $5,
+      school = $6, county = $7, grade_focus = $8, password_hash = $9, updated_at = CURRENT_TIMESTAMP
+     WHERE uid = $10`,
+    [
+      merged.displayName,
+      merged.publicAlias || '',
+      merged.email,
+      merged.role,
+      merged.status,
+      merged.school || '',
+      merged.county || 'Nairobi',
+      merged.gradeFocus || 'Grade 7',
+      merged.passwordHash,
+      targetUid,
+    ]
+  );
+  return stripPasswordHash(merged);
+}
+
+export async function dbAdminDeleteUser(targetUid: string): Promise<boolean> {
+  if (!pool) {
+    return mem.users.delete(targetUid);
+  }
+  const result = await pool.query('DELETE FROM users WHERE uid = $1', [targetUid]);
+  return (result.rowCount ?? 0) > 0;
 }
 
 export async function dbUpdateStudentProgress(uid: string, xpDelta: number): Promise<void> {
@@ -1440,13 +1785,19 @@ function mapAssignmentRow(r: QueryResultRow): Assignment {
     allowReview: Boolean(r.allow_review),
     studentQuestions: safeJsonParse<Assignment['studentQuestions']>(r.student_questions_json, []),
     encryptedAnswerKey: String(r.encrypted_answer_key),
+    sharePin: r.share_pin ? String(r.share_pin) : undefined,
+    shareEnabled: r.share_enabled === undefined || r.share_enabled === null ? true : Boolean(r.share_enabled),
     status: r.status,
     createdAt: toIso(r.created_at),
   };
 }
 
 export async function dbCreateAssignment(assignment: Assignment): Promise<Assignment> {
-  const record: Assignment = { ...assignment, createdAt: new Date().toISOString() };
+  const record: Assignment = {
+    ...assignment,
+    shareEnabled: assignment.shareEnabled !== false,
+    createdAt: new Date().toISOString(),
+  };
   if (!pool) {
     mem.assignments.set(record.id, record);
     return record;
@@ -1455,8 +1806,9 @@ export async function dbCreateAssignment(assignment: Assignment): Promise<Assign
     `INSERT INTO assignments (
       id, teacher_id, teacher_name, class_id, class_name, assigned_student_ids_json, quiz_id, quiz_version,
       title, instructions, mode, grade, learning_area, open_date, due_date, time_limit_minutes, max_attempts,
-      randomize_questions, randomize_answers, allow_review, student_questions_json, encrypted_answer_key, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+      randomize_questions, randomize_answers, allow_review, student_questions_json, encrypted_answer_key,
+      share_pin, share_enabled, status
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
     [
       record.id,
       record.teacherId,
@@ -1480,10 +1832,59 @@ export async function dbCreateAssignment(assignment: Assignment): Promise<Assign
       record.allowReview ? 1 : 0,
       JSON.stringify(record.studentQuestions),
       record.encryptedAnswerKey,
+      record.sharePin || null,
+      record.shareEnabled !== false ? 1 : 0,
       record.status,
     ]
   );
   return record;
+}
+
+export async function dbGetAssignmentById(id: string): Promise<Assignment | null> {
+  if (!pool) {
+    const a = mem.assignments.get(id);
+    return a ? { ...a } : null;
+  }
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM assignments WHERE id = $1 LIMIT 1', [id]);
+  return rows.length > 0 ? mapAssignmentRow(rows[0]) : null;
+}
+
+export async function dbFindAssignmentBySharePin(pin: string): Promise<Assignment | null> {
+  const cleanPin = pin.replace(/\D/g, '').slice(0, 12);
+  if (!cleanPin) return null;
+  if (!pool) {
+    for (const a of mem.assignments.values()) {
+      if (a.sharePin === cleanPin) return { ...a };
+    }
+    return null;
+  }
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM assignments WHERE share_pin = $1 LIMIT 1', [cleanPin]);
+  return rows.length > 0 ? mapAssignmentRow(rows[0]) : null;
+}
+
+export async function dbUpdateAssignmentShare(
+  id: string,
+  updates: { sharePin?: string; shareEnabled?: boolean }
+): Promise<Assignment | null> {
+  const existing = await dbGetAssignmentById(id);
+  if (!existing) return null;
+  const nextPin = updates.sharePin !== undefined ? updates.sharePin : existing.sharePin;
+  const nextEnabled = updates.shareEnabled !== undefined ? updates.shareEnabled : existing.shareEnabled !== false;
+  if (!pool) {
+    const updated: Assignment = {
+      ...existing,
+      sharePin: nextPin,
+      shareEnabled: nextEnabled,
+      updatedAt: new Date().toISOString(),
+    };
+    mem.assignments.set(id, updated);
+    return { ...updated };
+  }
+  await pool.query(
+    'UPDATE assignments SET share_pin = $1, share_enabled = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3',
+    [nextPin || null, nextEnabled ? 1 : 0, id]
+  );
+  return dbGetAssignmentById(id);
 }
 
 export async function dbListAssignments(user: UserProfile): Promise<Assignment[]> {
@@ -1812,6 +2213,305 @@ export async function dbDeletePromoMedia(id: string): Promise<void> {
 }
 
 // ============================================================================
+// SUPERADMIN CMS: SITE SECTIONS/PARTS, CATEGORIES, POSTS, MEDIA & UPLOADS
+// ============================================================================
+
+export async function dbListSiteSections(includeHidden = false): Promise<SiteSectionItem[]> {
+  if (!pool) {
+    return Array.from(mem.siteSections.values())
+      .filter((s) => includeHidden || s.visible)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+  const { rows } = includeHidden
+    ? await pool.query<QueryResultRow>('SELECT * FROM site_sections ORDER BY display_order ASC, updated_at DESC')
+    : await pool.query<QueryResultRow>('SELECT * FROM site_sections WHERE visible = 1 ORDER BY display_order ASC, updated_at DESC');
+  return rows.map((r) => ({
+    id: String(r.id),
+    pageKey: r.page_key,
+    sectionKey: String(r.section_key),
+    partType: r.part_type,
+    title: String(r.title),
+    subtitle: r.subtitle ? String(r.subtitle) : undefined,
+    body: String(r.body || ''),
+    mediaUrl: r.media_url ? String(r.media_url) : undefined,
+    mediaType: r.media_type || 'none',
+    ctaLabel: r.cta_label ? String(r.cta_label) : undefined,
+    ctaUrl: r.cta_url ? String(r.cta_url) : undefined,
+    order: Number(r.display_order || 0),
+    visible: Boolean(r.visible),
+    updatedBy: r.updated_by ? String(r.updated_by) : undefined,
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  }));
+}
+
+export async function dbSaveSiteSection(item: SiteSectionItem): Promise<SiteSectionItem> {
+  const now = new Date().toISOString();
+  const record: SiteSectionItem = { ...item, updatedAt: now, createdAt: item.createdAt || now };
+  if (!pool) {
+    mem.siteSections.set(record.id, record);
+    return record;
+  }
+  await pool.query(
+    `INSERT INTO site_sections (
+      id, page_key, section_key, part_type, title, subtitle, body, media_url, media_type, cta_label, cta_url, display_order, visible, updated_by
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    ON CONFLICT (id) DO UPDATE SET
+      page_key = EXCLUDED.page_key, section_key = EXCLUDED.section_key, part_type = EXCLUDED.part_type,
+      title = EXCLUDED.title, subtitle = EXCLUDED.subtitle, body = EXCLUDED.body,
+      media_url = EXCLUDED.media_url, media_type = EXCLUDED.media_type,
+      cta_label = EXCLUDED.cta_label, cta_url = EXCLUDED.cta_url,
+      display_order = EXCLUDED.display_order, visible = EXCLUDED.visible,
+      updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
+    [
+      record.id,
+      record.pageKey,
+      record.sectionKey,
+      record.partType,
+      record.title,
+      record.subtitle || '',
+      record.body,
+      record.mediaUrl || '',
+      record.mediaType,
+      record.ctaLabel || '',
+      record.ctaUrl || '',
+      Number(record.order || 0),
+      record.visible ? 1 : 0,
+      record.updatedBy || 'superadmin_talksasa_root',
+    ]
+  );
+  return record;
+}
+
+export async function dbDeleteSiteSection(id: string): Promise<void> {
+  if (!pool) {
+    mem.siteSections.delete(id);
+    return;
+  }
+  await pool.query('DELETE FROM site_sections WHERE id = $1', [id]);
+}
+
+export async function dbListContentCategories(includeInactive = false): Promise<ContentCategory[]> {
+  if (!pool) {
+    return Array.from(mem.categories.values())
+      .filter((c) => includeInactive || c.active)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+  const { rows } = includeInactive
+    ? await pool.query<QueryResultRow>('SELECT * FROM content_categories ORDER BY display_order ASC, name ASC')
+    : await pool.query<QueryResultRow>('SELECT * FROM content_categories WHERE active = 1 ORDER BY display_order ASC, name ASC');
+  return rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    slug: String(r.slug),
+    description: String(r.description || ''),
+    color: String(r.color || '#6D28D9'),
+    order: Number(r.display_order || 0),
+    active: Boolean(r.active),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  }));
+}
+
+export async function dbSaveContentCategory(cat: ContentCategory): Promise<ContentCategory> {
+  const now = new Date().toISOString();
+  const record: ContentCategory = { ...cat, updatedAt: now, createdAt: cat.createdAt || now };
+  if (!pool) {
+    mem.categories.set(record.id, record);
+    return record;
+  }
+  await pool.query(
+    `INSERT INTO content_categories (id, name, slug, description, color, display_order, active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (id) DO UPDATE SET
+       name = EXCLUDED.name, slug = EXCLUDED.slug, description = EXCLUDED.description,
+       color = EXCLUDED.color, display_order = EXCLUDED.display_order, active = EXCLUDED.active,
+       updated_at = CURRENT_TIMESTAMP`,
+    [record.id, record.name, record.slug, record.description, record.color, Number(record.order || 0), record.active ? 1 : 0]
+  );
+  return record;
+}
+
+export async function dbDeleteContentCategory(id: string): Promise<void> {
+  if (!pool) {
+    mem.categories.delete(id);
+    return;
+  }
+  await pool.query('DELETE FROM content_categories WHERE id = $1', [id]);
+}
+
+export async function dbListCmsPosts(includeDrafts = false): Promise<CmsPost[]> {
+  if (!pool) {
+    return Array.from(mem.posts.values())
+      .filter((p) => includeDrafts || p.status === 'published')
+      .sort((a, b) => Number(b.featured) - Number(a.featured));
+  }
+  const { rows } = includeDrafts
+    ? await pool.query<QueryResultRow>('SELECT * FROM cms_posts ORDER BY featured DESC, created_at DESC')
+    : await pool.query<QueryResultRow>("SELECT * FROM cms_posts WHERE status = 'published' ORDER BY featured DESC, created_at DESC");
+  return rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    slug: String(r.slug),
+    excerpt: String(r.excerpt || ''),
+    body: String(r.body || ''),
+    categoryId: r.category_id ? String(r.category_id) : undefined,
+    categoryName: r.category_name ? String(r.category_name) : undefined,
+    coverImageUrl: r.cover_image_url ? String(r.cover_image_url) : undefined,
+    videoUrl: r.video_url ? String(r.video_url) : undefined,
+    authorId: String(r.author_id),
+    authorName: String(r.author_name),
+    status: r.status === 'draft' ? 'draft' : 'published',
+    featured: Boolean(r.featured),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  }));
+}
+
+export async function dbSaveCmsPost(post: CmsPost): Promise<CmsPost> {
+  const now = new Date().toISOString();
+  const record: CmsPost = { ...post, updatedAt: now, createdAt: post.createdAt || now };
+  if (!pool) {
+    mem.posts.set(record.id, record);
+    return record;
+  }
+  await pool.query(
+    `INSERT INTO cms_posts (
+      id, title, slug, excerpt, body, category_id, category_name, cover_image_url, video_url, author_id, author_name, status, featured
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    ON CONFLICT (id) DO UPDATE SET
+      title = EXCLUDED.title, slug = EXCLUDED.slug, excerpt = EXCLUDED.excerpt, body = EXCLUDED.body,
+      category_id = EXCLUDED.category_id, category_name = EXCLUDED.category_name,
+      cover_image_url = EXCLUDED.cover_image_url, video_url = EXCLUDED.video_url,
+      status = EXCLUDED.status, featured = EXCLUDED.featured, updated_at = CURRENT_TIMESTAMP`,
+    [
+      record.id,
+      record.title,
+      record.slug,
+      record.excerpt,
+      record.body,
+      record.categoryId || null,
+      record.categoryName || '',
+      record.coverImageUrl || '',
+      record.videoUrl || '',
+      record.authorId,
+      record.authorName,
+      record.status,
+      record.featured ? 1 : 0,
+    ]
+  );
+  return record;
+}
+
+export async function dbDeleteCmsPost(id: string): Promise<void> {
+  if (!pool) {
+    mem.posts.delete(id);
+    return;
+  }
+  await pool.query('DELETE FROM cms_posts WHERE id = $1', [id]);
+}
+
+function stripMediaBinary(rec: StoredMediaUploadRecord): MediaUploadItem {
+  const { dataBase64: _ignored, ...publicItem } = rec;
+  return publicItem;
+}
+
+export async function dbListMediaUploads(): Promise<MediaUploadItem[]> {
+  if (!pool) {
+    return Array.from(mem.mediaUploads.values()).map(stripMediaBinary);
+  }
+  const { rows } = await pool.query<QueryResultRow>(
+    'SELECT id, title, media_type, category_id, mime_type, file_name, file_size, storage_url, uploaded_by, created_at, updated_at FROM media_uploads ORDER BY created_at DESC'
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    mediaType: r.media_type,
+    categoryId: r.category_id ? String(r.category_id) : undefined,
+    mimeType: String(r.mime_type),
+    fileName: String(r.file_name),
+    fileSize: Number(r.file_size || 0),
+    storageUrl: String(r.storage_url),
+    uploadedBy: String(r.uploaded_by),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  }));
+}
+
+export async function dbGetMediaUploadBinary(id: string): Promise<StoredMediaUploadRecord | null> {
+  if (!pool) {
+    const rec = mem.mediaUploads.get(id);
+    return rec ? { ...rec } : null;
+  }
+  const { rows } = await pool.query<QueryResultRow>('SELECT * FROM media_uploads WHERE id = $1 LIMIT 1', [id]);
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    mediaType: r.media_type,
+    categoryId: r.category_id ? String(r.category_id) : undefined,
+    mimeType: String(r.mime_type),
+    fileName: String(r.file_name),
+    fileSize: Number(r.file_size || 0),
+    storageUrl: String(r.storage_url),
+    dataBase64: r.data_base64 ? String(r.data_base64) : null,
+    uploadedBy: String(r.uploaded_by),
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+export async function dbSaveMediaUpload(
+  item: MediaUploadItem,
+  dataBase64?: string | null
+): Promise<MediaUploadItem> {
+  const now = new Date().toISOString();
+  const existing = await dbGetMediaUploadBinary(item.id);
+  const nextData = dataBase64 !== undefined ? dataBase64 : (existing?.dataBase64 ?? null);
+  const record: StoredMediaUploadRecord = {
+    ...item,
+    dataBase64: nextData,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+  if (!pool) {
+    mem.mediaUploads.set(record.id, record);
+    return stripMediaBinary(record);
+  }
+  await pool.query(
+    `INSERT INTO media_uploads (id, title, media_type, category_id, mime_type, file_name, file_size, storage_url, data_base64, uploaded_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (id) DO UPDATE SET
+       title = EXCLUDED.title, media_type = EXCLUDED.media_type, category_id = EXCLUDED.category_id,
+       mime_type = EXCLUDED.mime_type, file_name = EXCLUDED.file_name, file_size = EXCLUDED.file_size,
+       storage_url = EXCLUDED.storage_url, data_base64 = COALESCE(EXCLUDED.data_base64, media_uploads.data_base64),
+       updated_at = CURRENT_TIMESTAMP`,
+    [
+      record.id,
+      record.title,
+      record.mediaType,
+      record.categoryId || null,
+      record.mimeType,
+      record.fileName,
+      record.fileSize,
+      record.storageUrl,
+      nextData,
+      record.uploadedBy,
+    ]
+  );
+  return stripMediaBinary(record);
+}
+
+export async function dbDeleteMediaUpload(id: string): Promise<void> {
+  if (!pool) {
+    mem.mediaUploads.delete(id);
+    return;
+  }
+  await pool.query('DELETE FROM media_uploads WHERE id = $1', [id]);
+}
+
+// ============================================================================
 // MYSQL / MARIADB FULL SQL EXPORT (PHPMYADMIN & TALKSASA COMPATIBLE)
 // ============================================================================
 
@@ -1929,7 +2629,8 @@ export async function dbExportMysqlDump(): Promise<{
         columns: [
           'id', 'teacher_id', 'teacher_name', 'class_id', 'class_name', 'assigned_student_ids_json', 'quiz_id', 'quiz_version',
           'title', 'instructions', 'mode', 'grade', 'learning_area', 'open_date', 'due_date', 'time_limit_minutes', 'max_attempts',
-          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key', 'status',
+          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key',
+          'share_pin', 'share_enabled', 'status',
         ],
       },
       {
@@ -1959,6 +2660,22 @@ export async function dbExportMysqlDump(): Promise<{
       {
         name: 'audit_logs',
         columns: ['id', 'actor_id', 'actor_email', 'action', 'target_type', 'target_id', 'summary'],
+      },
+      {
+        name: 'site_sections',
+        columns: ['id', 'page_key', 'section_key', 'part_type', 'title', 'subtitle', 'body', 'media_url', 'media_type', 'cta_label', 'cta_url', 'display_order', 'visible', 'updated_by'],
+      },
+      {
+        name: 'content_categories',
+        columns: ['id', 'name', 'slug', 'description', 'color', 'display_order', 'active'],
+      },
+      {
+        name: 'cms_posts',
+        columns: ['id', 'title', 'slug', 'excerpt', 'body', 'category_id', 'category_name', 'cover_image_url', 'video_url', 'author_id', 'author_name', 'status', 'featured'],
+      },
+      {
+        name: 'media_uploads',
+        columns: ['id', 'title', 'media_type', 'category_id', 'mime_type', 'file_name', 'file_size', 'storage_url', 'uploaded_by'],
       },
     ];
 
@@ -2047,13 +2764,14 @@ export async function dbExportMysqlDump(): Promise<{
         columns: [
           'id', 'teacher_id', 'teacher_name', 'class_id', 'class_name', 'assigned_student_ids_json', 'quiz_id', 'quiz_version',
           'title', 'instructions', 'mode', 'grade', 'learning_area', 'open_date', 'due_date', 'time_limit_minutes', 'max_attempts',
-          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key', 'status',
+          'randomize_questions', 'randomize_answers', 'allow_review', 'student_questions_json', 'encrypted_answer_key',
+          'share_pin', 'share_enabled', 'status',
         ],
         rows: Array.from(mem.assignments.values()).map((a) => [
           a.id, a.teacherId, a.teacherName || '', a.classId, a.className, JSON.stringify(a.assignedStudentIds || []),
           a.quizId, a.quizVersion, a.title, a.instructions || '', a.mode, a.grade, a.learningArea, a.openDate || '', a.dueDate || '',
           a.timeLimitMinutes ?? 0, a.maxAttempts, a.randomizeQuestions ? 1 : 0, a.randomizeAnswers ? 1 : 0, a.allowReview !== false ? 1 : 0,
-          JSON.stringify(a.studentQuestions), a.encryptedAnswerKey, a.status,
+          JSON.stringify(a.studentQuestions), a.encryptedAnswerKey, a.sharePin || null, a.shareEnabled !== false ? 1 : 0, a.status,
         ]),
       },
       {
@@ -2101,6 +2819,34 @@ export async function dbExportMysqlDump(): Promise<{
         name: 'audit_logs',
         columns: ['id', 'actor_id', 'actor_email', 'action', 'target_type', 'target_id', 'summary'],
         rows: mem.auditLogs.map((l) => [l.id, l.actorId, l.actorEmail, l.action, l.targetType, l.targetId, l.summary]),
+      },
+      {
+        name: 'site_sections',
+        columns: ['id', 'page_key', 'section_key', 'part_type', 'title', 'subtitle', 'body', 'media_url', 'media_type', 'cta_label', 'cta_url', 'display_order', 'visible', 'updated_by'],
+        rows: Array.from(mem.siteSections.values()).map((s) => [
+          s.id, s.pageKey, s.sectionKey, s.partType, s.title, s.subtitle || '', s.body, s.mediaUrl || '', s.mediaType, s.ctaLabel || '', s.ctaUrl || '', s.order, s.visible ? 1 : 0, s.updatedBy || 'superadmin_talksasa_root',
+        ]),
+      },
+      {
+        name: 'content_categories',
+        columns: ['id', 'name', 'slug', 'description', 'color', 'display_order', 'active'],
+        rows: Array.from(mem.categories.values()).map((c) => [
+          c.id, c.name, c.slug, c.description, c.color, c.order, c.active ? 1 : 0,
+        ]),
+      },
+      {
+        name: 'cms_posts',
+        columns: ['id', 'title', 'slug', 'excerpt', 'body', 'category_id', 'category_name', 'cover_image_url', 'video_url', 'author_id', 'author_name', 'status', 'featured'],
+        rows: Array.from(mem.posts.values()).map((p) => [
+          p.id, p.title, p.slug, p.excerpt, p.body, p.categoryId || null, p.categoryName || '', p.coverImageUrl || '', p.videoUrl || '', p.authorId, p.authorName, p.status, p.featured ? 1 : 0,
+        ]),
+      },
+      {
+        name: 'media_uploads',
+        columns: ['id', 'title', 'media_type', 'category_id', 'mime_type', 'file_name', 'file_size', 'storage_url', 'uploaded_by'],
+        rows: Array.from(mem.mediaUploads.values()).map((m) => [
+          m.id, m.title, m.mediaType, m.categoryId || null, m.mimeType, m.fileName, m.fileSize, m.storageUrl, m.uploadedBy,
+        ]),
       },
     ];
 

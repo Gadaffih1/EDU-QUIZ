@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Moon, Play, Sun } from 'lucide-react';
-import type { PromoMediaItem, UserProfile } from '../types/eduquizz.ts';
+import type { CmsPost, PromoMediaItem, SiteSectionItem, UserProfile } from '../types/eduquizz.ts';
 import { EDUQUIZZ_IMAGES } from '../data/sampleData.ts';
-import { Button, Card, EduQuizzMark, SafeImage } from '../components/ui/DesignSystem.tsx';
+import { Button, Card, EduQuizzMark, Modal, SafeImage } from '../components/ui/DesignSystem.tsx';
 import { EduSmartPromoSection, PromoSlideCarousel } from '../components/EduSmartPromoSection.tsx';
 import { PWAInstallButton } from '../components/PWAExperience.tsx';
 
 export function LandingPage({
   userProfile,
   promoMedia,
+  siteSections = [],
+  cmsPosts = [],
   theme,
   onToggleTheme,
   onOpenAuth,
@@ -17,6 +19,8 @@ export function LandingPage({
 }: {
   userProfile: UserProfile | null;
   promoMedia: PromoMediaItem[];
+  siteSections?: SiteSectionItem[];
+  cmsPosts?: CmsPost[];
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenAuth: () => void;
@@ -24,6 +28,10 @@ export function LandingPage({
   onEnterWorkspace: () => void;
 }) {
   const [quickPin, setQuickPin] = useState('');
+  const [readingPost, setReadingPost] = useState<CmsPost | null>(null);
+
+  const landingSections = siteSections.filter((s) => s.visible && s.pageKey === 'landing');
+  const publishedPosts = cmsPosts.filter((p) => p.status === 'published');
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,17 +129,17 @@ export function LandingPage({
                   maxLength={6}
                   value={quickPin}
                   onChange={(e) => setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter 6-digit Live Session PIN"
-                  aria-label="Live Session PIN"
+                  placeholder="Enter 6-digit Live or Assigned Quiz PIN"
+                  aria-label="Live or Assigned Quiz PIN"
                   className="flex-1 min-h-[44px] px-4 rounded-2xl bg-white dark:bg-[#0D0B14] text-sm font-mono tabular-nums tracking-wider text-[#171226] dark:text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-[#7A7194] focus:outline-none"
                 />
                 <Button type="submit" tint="mint">
                   <Play className="w-4 h-4" />
-                  Join Live Quiz
+                  Join with PIN
                 </Button>
               </form>
               <p className="mt-2.5 text-xs text-[#6B6285] dark:text-[#988EB5]">
-                PIN-based guests join live quizzes directly without accessing private assignments or student records.
+                Enter a live classroom PIN or a teacher&apos;s synced assigned quiz PIN to join directly.
               </p>
             </div>
 
@@ -390,9 +398,160 @@ export function LandingPage({
           </div>
         </section>
 
+        {/* Superadmin-Managed Parts & Sections */}
+        {landingSections.length > 0 && (
+          <section className="py-16 sm:py-20 border-t border-[#E9E4F2] dark:border-[#241D3A]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+              <div className="max-w-2xl">
+                <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+                  Platform Highlights & Notices
+                </p>
+                <h2 className="mt-2 text-2xl sm:text-3xl font-bold font-display tracking-tight">
+                  Featured School Updates & Classroom Programs
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {landingSections.map((sec, idx) => (
+                  <Card
+                    key={sec.id}
+                    tint={idx % 2 === 0 ? 'lavender' : 'mint'}
+                    className="flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      {sec.subtitle && (
+                        <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+                          {sec.subtitle}
+                        </p>
+                      )}
+                      <h3 className="text-xl font-bold font-display text-[#171226] dark:text-white">
+                        {sec.title}
+                      </h3>
+                      <p className="text-sm text-[#463D5E] dark:text-[#CFC7E6] leading-relaxed">
+                        {sec.body}
+                      </p>
+                      {sec.mediaUrl && sec.mediaType === 'image' && (
+                        <div className="pt-2">
+                          <img
+                            src={sec.mediaUrl}
+                            alt={sec.title}
+                            className="w-full h-48 object-cover rounded-2xl border border-[#DED7EC] dark:border-[#342B4F]"
+                          />
+                        </div>
+                      )}
+                      {sec.mediaUrl && sec.mediaType === 'video' && (
+                        <div className="pt-2">
+                          <video
+                            src={sec.mediaUrl}
+                            controls
+                            className="w-full h-48 object-cover rounded-2xl border border-[#DED7EC] dark:border-[#342B4F]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {sec.ctaLabel && sec.ctaUrl && (
+                      <div>
+                        <a
+                          href={sec.ctaUrl}
+                          target={sec.ctaUrl.startsWith('http') ? '_blank' : undefined}
+                          rel={sec.ctaUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC] hover:underline"
+                        >
+                          <span>{sec.ctaLabel}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Superadmin-Managed Posts & Resources */}
+        {publishedPosts.length > 0 && (
+          <section className="py-16 sm:py-20 border-t border-[#E9E4F2] dark:border-[#241D3A]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+              <div className="max-w-2xl">
+                <p className="text-xs font-semibold text-[#DB2777] dark:text-[#F472B6]">
+                  EduQuiz News & CBC Guides
+                </p>
+                <h2 className="mt-2 text-2xl sm:text-3xl font-bold font-display tracking-tight">
+                  Latest Posts for Kenyan Educators & Learners
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {publishedPosts.slice(0, 6).map((post) => (
+                  <Card key={post.id} padding="p-0" className="overflow-hidden flex flex-col">
+                    {post.coverImageUrl && (
+                      <img
+                        src={post.coverImageUrl}
+                        alt={post.title}
+                        className="w-full h-44 object-cover border-b border-[#EFEAF8] dark:border-[#241D3A]"
+                      />
+                    )}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+                          {post.categoryName || 'EduQuiz Update'}
+                          {post.featured ? ' · Featured' : ''}
+                        </p>
+                        <h3 className="mt-1.5 text-lg font-bold font-display text-[#171226] dark:text-white">
+                          {post.title}
+                        </h3>
+                        <p className="mt-2 text-sm text-[#52496B] dark:text-[#BDB4D6] line-clamp-3">
+                          {post.excerpt || post.body}
+                        </p>
+                      </div>
+                      <div>
+                        <Button size="sm" variant="outline" onClick={() => setReadingPost(post)}>
+                          Read Post
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* EduSmart Systems Promotional Section */}
         <EduSmartPromoSection promoItems={promoMedia} showClassroomInPrimarySlot />
       </main>
+
+      {/* Post Reader Modal */}
+      <Modal
+        open={Boolean(readingPost)}
+        onClose={() => setReadingPost(null)}
+        title={readingPost?.title || 'Post'}
+      >
+        {readingPost && (
+          <div className="space-y-4">
+            <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+              {readingPost.categoryName || 'EduQuiz Update'} · By {readingPost.authorName}
+            </p>
+            {readingPost.coverImageUrl && (
+              <img
+                src={readingPost.coverImageUrl}
+                alt={readingPost.title}
+                className="w-full max-h-60 object-cover rounded-xl border border-[#EFEAF8] dark:border-[#2A2340]"
+              />
+            )}
+            {readingPost.videoUrl && (
+              <video
+                src={readingPost.videoUrl}
+                controls
+                className="w-full max-h-60 rounded-xl border border-[#EFEAF8] dark:border-[#2A2340]"
+              />
+            )}
+            <p className="text-sm text-[#171226] dark:text-[#F5F3FA] whitespace-pre-line leading-relaxed">
+              {readingPost.body}
+            </p>
+          </div>
+        )}
+      </Modal>
 
       {/* Quiet Footer */}
       <footer className="border-t border-[#DDD4F2] dark:border-[#342B54] py-10 bg-white/80 dark:bg-[#19122E]/85 backdrop-blur-md">

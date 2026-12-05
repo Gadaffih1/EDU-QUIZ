@@ -1,19 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Plus, Send } from 'lucide-react';
+import QRCode from 'qrcode';
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  KeyRound,
+  Link2,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Send,
+  Share2,
+} from 'lucide-react';
 import type {
   Assignment,
   AssignmentMode,
   AttemptRecord,
   ClassMembership,
   Quiz,
+  SharedAssignmentPublic,
   TeacherClass,
   UserProfile,
 } from '../types/eduquizz.ts';
 import { SAMPLE_SHARED_QUIZZES } from '../data/sampleData.ts';
 import {
   createAssignmentWithSealedKey,
+  lookupSharedAssignmentByPin,
   submitAndGradeAssignment,
+  submitSharedAssignmentByPin,
   teacherReviewAttempt,
+  updateAssignmentShareSettings,
 } from '../lib/firestoreService.ts';
 import { soundEngine } from '../lib/soundEngine.ts';
 import {
@@ -25,6 +42,11 @@ import {
   SegmentedControl,
 } from '../components/ui/DesignSystem.tsx';
 import { QuestionAnswerInput } from '../components/QuestionAnswerInput.tsx';
+
+function buildShareLink(pin?: string): string {
+  if (!pin || typeof window === 'undefined') return '';
+  return `${window.location.origin}/?assignPin=${pin}`;
+}
 
 export function AssignmentsView({
   user,
@@ -63,12 +85,24 @@ export function AssignmentsView({
   const [randomizeQuestions, setRandomizeQuestions] = useState(true);
   const [randomizeAnswers, setRandomizeAnswers] = useState(true);
   const [allowReview, setAllowReview] = useState(true);
+  const [shareEnabled, setShareEnabled] = useState(true);
 
   // Student Assessment Runner state
-  const [activeAssignment, setActiveAssignment] = useState<Assignment | null>(null);
+  const [activeAssignment, setActiveAssignment] = useState<(Assignment | SharedAssignmentPublic) | null>(null);
+  const [activeJoinedPin, setActiveJoinedPin] = useState<string | null>(null);
   const [answersMap, setAnswersMap] = useState<Record<string, string[]>>({});
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const [lastSubmittedAttempt, setLastSubmittedAttempt] = useState<AttemptRecord | null>(null);
+
+  // Join Assigned Quiz via Synced PIN state
+  const [joinPinInput, setJoinPinInput] = useState('');
+  const [joiningPin, setJoiningPin] = useState(false);
+
+  // Share Link + PIN Sync Modal state
+  const [sharingAssignment, setSharingAssignment] = useState<Assignment | null>(null);
+  const [shareQrDataUrl, setShareQrDataUrl] = useState<string>('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [updatingShare, setUpdatingShare] = useState(false);
 
   // Teacher Manual Review Modal
   const [reviewingAttempt, setReviewingAttempt] = useState<AttemptRecord | null>(null);
@@ -78,6 +112,18 @@ export function AssignmentsView({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  // Generate QR code whenever sharingAssignment or its sharePin changes
+  useEffect(() => {
+    if (!sharingAssignment?.sharePin) {
+      setShareQrDataUrl('');
+      return;
+    }
+    const url = buildShareLink(sharingAssignment.sharePin);
+    void QRCode.toDataURL(url, { width: 220, margin: 1 })
+      .then((dataUrl) => setShareQrDataUrl(dataUrl))
+      .catch(() => setShareQrDataUrl(''));
+  }, [sharingAssignment]);
 
   // Countdown timer during active timed assignment
   useEffect(() => {
@@ -120,8 +166,16 @@ export function AssignmentsView({
         randomizeAnswers,
         allowReview,
       });
+      if (!shareEnabled && created.id) {
+        await updateAssignmentShareSettings(created.id, { shareEnabled: false }).catch(() => {});
+      }
       setTitle('');
-      setNotice(`Assigned "${created.title}" to ${cls.name} with server-sealed answer key.`);
+      setNotice(
+        `Assigned "${created.title}" to ${cls.name}. Synced Joining PIN: ${created.sharePin || 'ready'}.`
+      );
+      if (shareEnabled && created.sharePin) {
+        setSharingAssignment(created);
+      }
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create assignment.');
@@ -130,7 +184,63 @@ export function AssignmentsView({
     }
   };
 
-  const startAssignmentAttempt = (asgn: Assignment) => {
+  const handleCopyText = async (key: string, text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setNotice(`${label} copied to clipboard.`);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+    } catch {
+      setNotice(`${label}: ${text}`);
+    }
+  };
+
+  const handleUpdateShare = async (
+    target: Assignment,
+    options: { shareEnabled?: boolean; regeneratePin?: boolean }
+  ) => {
+    setUpdatingShare(true);
+    setError('');
+    try {
+      const updated = await updateAssignmentShareSettings(target.id, options);
+      setSharingAssignment((prev) => (prev?.id === updated.id ? updated : prev));
+      setNotice(
+        options.regeneratePin
+          ? `Synced new 6-digit joining PIN (${updated.sharePin}) and updated share link.`
+          : updated.shareEnabled !== false
+            ? `Link & PIN sharing enabled for "${updated.title}".`
+            : `Link & PIN sharing paused for "${updated.title}".`
+      );
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update sharing settings.');
+    } finally {
+      setUpdatingShare(false);
+    }
+  };
+
+  const handleJoinAssignedByPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = joinPinInput.replace(/\D/g, '').slice(0, 6);
+    if (clean.length < 4) {
+      setError('Enter a valid 6-digit assigned quiz joining PIN.');
+      return;
+    }
+    setJoiningPin(true);
+    setError('');
+    setNotice('');
+    try {
+      const found = await lookupSharedAssignmentByPin(clean);
+      setJoinPinInput('');
+      startAssignmentAttempt(found, clean);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Assigned quiz not found for that PIN.');
+    } finally {
+      setJoiningPin(false);
+    }
+  };
+
+  const startAssignmentAttempt = (asgn: Assignment | SharedAssignmentPublic, joinedPin?: string) => {
     setError('');
     setNotice('');
     setLastSubmittedAttempt(null);
@@ -144,6 +254,7 @@ export function AssignmentsView({
     }
     setAnswersMap(initial);
     setActiveAssignment(asgn);
+    setActiveJoinedPin(joinedPin || null);
     setSecondsRemaining(asgn.timeLimitMinutes && asgn.timeLimitMinutes > 0 ? asgn.timeLimitMinutes * 60 : null);
   };
 
@@ -152,12 +263,18 @@ export function AssignmentsView({
     setBusy(true);
     setError('');
     try {
-      const prior = attempts.filter((a) => a.assignmentId === activeAssignment.id);
-      const prevPct = prior.length > 0 ? prior[prior.length - 1].percentage : undefined;
-      const attempt = await submitAndGradeAssignment(user, activeAssignment, answersMap, prevPct);
+      let attempt: AttemptRecord;
+      if (activeJoinedPin) {
+        attempt = await submitSharedAssignmentByPin(activeJoinedPin, answersMap, user.displayName);
+      } else {
+        const prior = attempts.filter((a) => a.assignmentId === activeAssignment.id);
+        const prevPct = prior.length > 0 ? prior[prior.length - 1].percentage : undefined;
+        attempt = await submitAndGradeAssignment(user, activeAssignment as Assignment, answersMap, prevPct);
+      }
       soundEngine.correct();
       setLastSubmittedAttempt(attempt);
       setActiveAssignment(null);
+      setActiveJoinedPin(null);
       setSecondsRemaining(null);
       setNotice(
         `Submitted! Score: ${attempt.percentage}% (${attempt.score}/${attempt.maxScore}) · +${attempt.xpAwarded} verified XP.`
@@ -266,6 +383,40 @@ export function AssignmentsView({
 
       {error && <NoticeBanner tone="error" message={error} onDismiss={() => setError('')} />}
       {notice && <NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} />}
+
+      {/* Join Assigned Quiz via Synced 6-Digit PIN */}
+      <Card>
+        <form
+          onSubmit={handleJoinAssignedByPin}
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="w-5 h-5 text-[#6D28D9] dark:text-[#C084FC] shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-[#171226] dark:text-white">
+                Join Assigned Quiz with Synced PIN
+              </p>
+              <p className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
+                Have a teacher&apos;s 6-digit assignment PIN? Enter it here to open the synced quiz immediately.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={joinPinInput}
+              onChange={(e) => setJoinPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="6-digit PIN"
+              className="w-36 min-h-[42px] px-3.5 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] font-mono text-sm tracking-widest text-center"
+            />
+            <Button type="submit" size="sm" disabled={joiningPin}>
+              {joiningPin ? 'Joining...' : 'Join Quiz'}
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       {/* Post-submission Graded Feedback Card */}
       {lastSubmittedAttempt && (
@@ -433,6 +584,10 @@ export function AssignmentsView({
                 <input type="checkbox" checked={allowReview} onChange={(e) => setAllowReview(e.target.checked)} className="w-4 h-4 accent-[#6D28D9]" />
                 Release correct answers & explanations after submission
               </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={shareEnabled} onChange={(e) => setShareEnabled(e.target.checked)} className="w-4 h-4 accent-[#6D28D9]" />
+                Enable shareable link & synced 6-digit joining PIN
+              </label>
             </div>
 
             <Button type="submit" disabled={busy || classes.length === 0}>
@@ -510,13 +665,72 @@ export function AssignmentsView({
                     </p>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-[#EFEAF8] dark:border-[#241D3A] flex items-center justify-between gap-3">
+                  <div className="mt-4 pt-3 border-t border-[#EFEAF8] dark:border-[#241D3A] space-y-3">
                     {isTeacherOrAdmin ? (
-                      <span className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
-                        {attempts.filter((a) => a.assignmentId === asgn.id).length} submission(s) · {asgn.status}
-                      </span>
-                    ) : (
                       <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
+                            {attempts.filter((a) => a.assignmentId === asgn.id).length} submission(s) · {asgn.status}
+                          </span>
+                          {asgn.sharePin && (
+                            <span
+                              className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg ${
+                                asgn.shareEnabled !== false
+                                  ? 'bg-[#F3EEFF] dark:bg-[#241D3A] text-[#6D28D9] dark:text-[#C084FC]'
+                                  : 'bg-[#F3F4F6] dark:bg-[#1F2937] text-[#6B7280]'
+                              }`}
+                            >
+                              PIN {asgn.sharePin} · {asgn.shareEnabled !== false ? 'Link Active' : 'Paused'}
+                            </span>
+                          )}
+                        </div>
+                        {asgn.sharePin && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                void handleCopyText(
+                                  `link_${asgn.id}`,
+                                  buildShareLink(asgn.sharePin),
+                                  'Synced quiz share link'
+                                )
+                              }
+                            >
+                              {copiedKey === `link_${asgn.id}` ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Link2 className="w-3.5 h-3.5" />
+                              )}
+                              {copiedKey === `link_${asgn.id}` ? 'Link Copied' : 'Copy Link'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                void handleCopyText(`pin_${asgn.id}`, asgn.sharePin || '', '6-digit PIN')
+                              }
+                            >
+                              {copiedKey === `pin_${asgn.id}` ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              {copiedKey === `pin_${asgn.id}` ? 'PIN Copied' : 'Copy PIN'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSharingAssignment(asgn)}
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              Share & QR
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-[#5C5375] dark:text-[#A99FC4]">
                           {best !== null ? `Best: ${best}% · ` : ''}
                           {remaining} attempt{remaining === 1 ? '' : 's'} left
@@ -529,7 +743,7 @@ export function AssignmentsView({
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           {myAttempts.length > 0 ? 'Retry' : 'Start'}
                         </Button>
-                      </>
+                      </div>
                     )}
                   </div>
                 </Card>
@@ -585,6 +799,106 @@ export function AssignmentsView({
               <Button type="submit" disabled={busy}>Save Reviewed Grade</Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Assigned Quiz Share Link & Synced Joining PIN Modal */}
+      <Modal
+        open={Boolean(sharingAssignment)}
+        onClose={() => setSharingAssignment(null)}
+        title={`Share Assigned Quiz — ${sharingAssignment?.title || ''}`}
+      >
+        {sharingAssignment && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-[#F3EEFF] dark:bg-[#1B162C] border border-[#DDD4F2] dark:border-[#342B4F] flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
+                  Synced 6-Digit Joining PIN
+                </p>
+                <p className="mt-1 font-mono text-3xl font-extrabold tracking-[0.2em] text-[#171226] dark:text-white">
+                  {sharingAssignment.sharePin || '------'}
+                </p>
+                <p className="mt-1 text-xs text-[#5C5375] dark:text-[#A99FC4]">
+                  Status:{' '}
+                  <strong className={sharingAssignment.shareEnabled !== false ? 'text-[#059669]' : 'text-[#DC2626]'}>
+                    {sharingAssignment.shareEnabled !== false ? 'Active — Link & PIN synced' : 'Paused by teacher'}
+                  </strong>
+                </p>
+              </div>
+              {shareQrDataUrl ? (
+                <div className="p-2 rounded-xl bg-white border border-[#DED7EC] shrink-0">
+                  <img
+                    src={shareQrDataUrl}
+                    alt={`QR code for ${sharingAssignment.title}`}
+                    className="w-28 h-28"
+                  />
+                </div>
+              ) : (
+                <QrCode className="w-16 h-16 text-[#6D28D9]/40" />
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#463D5E] dark:text-[#CFC7E6] mb-1">
+                Direct Shareable Link (auto-synced with Joining PIN)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={buildShareLink(sharingAssignment.sharePin)}
+                  className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#FAF9FC] dark:bg-[#0D0B14] border border-[#DED7EC] dark:border-[#342B4F] font-mono text-xs"
+                />
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void handleCopyText(
+                      'modal_link',
+                      buildShareLink(sharingAssignment.sharePin),
+                      'Share link'
+                    )
+                  }
+                >
+                  {copiedKey === 'modal_link' ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+                  {copiedKey === 'modal_link' ? 'Copied' : 'Copy Link'}
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EFEAF8] dark:border-[#241D3A]">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={updatingShare}
+                  onClick={() =>
+                    void handleUpdateShare(sharingAssignment, {
+                      shareEnabled: sharingAssignment.shareEnabled === false,
+                    })
+                  }
+                >
+                  {sharingAssignment.shareEnabled !== false ? 'Pause Sharing' : 'Enable Sharing'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={updatingShare}
+                  onClick={() =>
+                    void handleUpdateShare(sharingAssignment, {
+                      regeneratePin: true,
+                      shareEnabled: true,
+                    })
+                  }
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${updatingShare ? 'animate-spin' : ''}`} />
+                  Sync New PIN
+                </Button>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setSharingAssignment(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

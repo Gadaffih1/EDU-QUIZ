@@ -137,3 +137,69 @@ test('PostgreSQL persists and exports application data', { skip: !process.env.TE
     await admin.end();
   }
 });
+
+test('Superadmin CMS data is seeded and assignment sharePin syncs on lookup and update', async () => {
+  const previous = process.env.DATABASE_URL;
+  const nodeEnv = process.env.NODE_ENV;
+  delete process.env.DATABASE_URL;
+  process.env.NODE_ENV = 'development';
+  try {
+    await db.initAndSeedTalkSasaDb();
+    for (const perm of [
+      'parts:add', 'parts:edit', 'parts:remove',
+      'sections:add', 'sections:edit', 'sections:remove',
+      'users:add', 'users:edit', 'users:remove',
+      'posts:add', 'posts:edit', 'posts:remove',
+      'images:add', 'images:edit', 'images:remove',
+      'videos:add', 'videos:edit', 'videos:remove',
+      'categories:add', 'categories:edit', 'categories:remove',
+      'uploads:add', 'uploads:edit', 'uploads:remove',
+    ]) {
+      assert.ok(db.SUPERADMIN_FULL_PERMISSIONS.includes(perm), `Missing permission ${perm}`);
+    }
+
+    assert.ok((await db.dbListSiteSections(true)).length >= 2);
+    assert.ok((await db.dbListContentCategories(true)).length >= 4);
+    assert.ok((await db.dbListCmsPosts(true)).length >= 2);
+    assert.ok((await db.dbListMediaUploads()).length >= 3);
+
+    const created = await db.dbCreateAssignment({
+      id: 'asgn_pin_sync_test',
+      teacherId: 'teacher_demo',
+      teacherName: 'Teacher Demo',
+      classId: 'cls_demo',
+      className: 'Grade 7 East',
+      assignedStudentIds: [],
+      quizId: 'quiz_demo',
+      quizVersion: 1,
+      title: 'Fraction Mastery Check',
+      mode: 'homework',
+      grade: 'Grade 7',
+      learningArea: 'Mathematics',
+      dueDate: '2026-12-30',
+      maxAttempts: 2,
+      allowReview: true,
+      studentQuestions: [],
+      encryptedAnswerKey: 'sealed_key',
+      sharePin: '482913',
+      shareEnabled: true,
+      status: 'active',
+    });
+    assert.equal(created.sharePin, '482913');
+    assert.equal((await db.dbFindAssignmentBySharePin('482913'))?.id, 'asgn_pin_sync_test');
+
+    const rotated = await db.dbUpdateAssignmentShare('asgn_pin_sync_test', {
+      sharePin: '719204',
+      shareEnabled: false,
+    });
+    assert.equal(rotated?.sharePin, '719204');
+    assert.equal(rotated?.shareEnabled, false);
+    assert.equal(await db.dbFindAssignmentBySharePin('482913'), null);
+    assert.equal((await db.dbFindAssignmentBySharePin('719204'))?.shareEnabled, false);
+  } finally {
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+  }
+});

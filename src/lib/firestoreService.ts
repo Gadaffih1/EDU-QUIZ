@@ -6,11 +6,18 @@ import type {
   AuditLogEntry,
   BadgeRecord,
   ClassMembership,
+  CmsPost,
+  ContentCategory,
   CurriculumNode,
   LiveSessionSummary,
+  MediaKind,
+  MediaUploadItem,
   PlatformConfig,
   PromoMediaItem,
   Quiz,
+  SharedAssignmentPublic,
+  SiteSectionItem,
+  SuperadminCapabilities,
   TeacherClass,
   UserProfile,
   UserRole,
@@ -98,6 +105,53 @@ export async function adminUpdateUserRoleOrStatus(
   await apiRequest(`/api/data/admin/users/${encodeURIComponent(targetUid)}`, {
     method: 'PATCH',
     body: updates,
+  });
+}
+
+export async function getSuperadminCapabilities(): Promise<SuperadminCapabilities> {
+  return apiRequest<SuperadminCapabilities>('/api/data/admin/capabilities');
+}
+
+export async function adminCreateUser(input: {
+  displayName: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  status?: 'active' | 'suspended';
+  school?: string;
+  county?: string;
+  gradeFocus?: string;
+}): Promise<UserProfile> {
+  const data = await apiRequest<{ user: UserProfile }>('/api/data/admin/users', {
+    method: 'POST',
+    body: input,
+  });
+  return data.user;
+}
+
+export async function adminEditUser(
+  targetUid: string,
+  updates: {
+    displayName?: string;
+    email?: string;
+    role?: UserRole;
+    status?: 'active' | 'suspended';
+    school?: string;
+    county?: string;
+    gradeFocus?: string;
+    password?: string;
+  }
+): Promise<UserProfile> {
+  const data = await apiRequest<{ user: UserProfile }>(`/api/data/admin/users/${encodeURIComponent(targetUid)}`, {
+    method: 'PUT',
+    body: updates,
+  });
+  return data.user;
+}
+
+export async function adminDeleteUser(targetUid: string): Promise<void> {
+  await apiRequest(`/api/data/admin/users/${encodeURIComponent(targetUid)}`, {
+    method: 'DELETE',
   });
 }
 
@@ -313,6 +367,50 @@ export async function listAssignments(_user: UserProfile): Promise<Assignment[]>
   return data.assignments;
 }
 
+export async function updateAssignmentShareSettings(
+  assignmentId: string,
+  options: { shareEnabled?: boolean; regeneratePin?: boolean }
+): Promise<Assignment> {
+  const data = await apiRequest<{ assignment: Assignment }>(
+    `/api/data/assignments/${encodeURIComponent(assignmentId)}/share`,
+    {
+      method: 'PATCH',
+      body: options,
+    }
+  );
+  return data.assignment;
+}
+
+export async function lookupSharedAssignmentByPin(pin: string): Promise<SharedAssignmentPublic> {
+  const cleanPin = pin.replace(/\D/g, '');
+  const data = await apiRequest<{ assignment: SharedAssignmentPublic }>(
+    `/api/data/assignments/join/${encodeURIComponent(cleanPin)}`,
+    { requireAuth: false }
+  );
+  return data.assignment;
+}
+
+export async function submitSharedAssignmentByPin(
+  pin: string,
+  responsesByQuestionId: Record<string, string[]>,
+  studentName?: string
+): Promise<AttemptRecord> {
+  const cleanPin = pin.replace(/\D/g, '');
+  const hasToken = Boolean(getSessionToken());
+  const data = await apiRequest<{ attempt: AttemptRecord }>(
+    `/api/data/assignments/join/${encodeURIComponent(cleanPin)}/submit`,
+    {
+      method: 'POST',
+      requireAuth: hasToken,
+      body: {
+        responsesByQuestionId,
+        studentName,
+      },
+    }
+  );
+  return data.attempt;
+}
+
 export async function submitAndGradeAssignment(
   _student: UserProfile,
   assignment: Assignment,
@@ -422,5 +520,131 @@ export async function savePlatformConfig(_actor: UserProfile, config: PlatformCo
   await apiRequest('/api/data/admin/config', {
     method: 'PUT',
     body: config,
+  });
+}
+
+// --- Superadmin CMS: Parts & Sections, Categories, Posts, Images/Videos/Uploads ---
+
+export async function listSiteSections(includeHidden = false): Promise<SiteSectionItem[]> {
+  const query = includeHidden ? '?includeHidden=true' : '';
+  const data = await apiRequest<{ sections: SiteSectionItem[] }>(`/api/data/sections${query}`, {
+    requireAuth: includeHidden,
+  });
+  return data.sections;
+}
+
+export async function saveSiteSection(
+  item: Omit<SiteSectionItem, 'id'> & { id?: string }
+): Promise<SiteSectionItem> {
+  const data = await apiRequest<{ section: SiteSectionItem }>('/api/data/admin/sections', {
+    method: 'POST',
+    body: item,
+  });
+  return data.section;
+}
+
+export async function deleteSiteSection(id: string): Promise<void> {
+  await apiRequest(`/api/data/admin/sections/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listContentCategories(includeInactive = false): Promise<ContentCategory[]> {
+  const query = includeInactive ? '?includeInactive=true' : '';
+  const data = await apiRequest<{ categories: ContentCategory[] }>(`/api/data/categories${query}`, {
+    requireAuth: includeInactive,
+  });
+  return data.categories;
+}
+
+export async function saveContentCategory(
+  item: Omit<ContentCategory, 'id' | 'slug'> & { id?: string; slug?: string }
+): Promise<ContentCategory> {
+  const data = await apiRequest<{ category: ContentCategory }>('/api/data/admin/categories', {
+    method: 'POST',
+    body: item,
+  });
+  return data.category;
+}
+
+export async function deleteContentCategory(id: string): Promise<void> {
+  await apiRequest(`/api/data/admin/categories/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listCmsPosts(includeDrafts = false): Promise<CmsPost[]> {
+  const query = includeDrafts ? '?includeDrafts=true' : '';
+  const data = await apiRequest<{ posts: CmsPost[] }>(`/api/data/posts${query}`, {
+    requireAuth: includeDrafts,
+  });
+  return data.posts;
+}
+
+export async function saveCmsPost(
+  item: Omit<CmsPost, 'id' | 'slug' | 'authorId' | 'authorName'> & { id?: string; slug?: string }
+): Promise<CmsPost> {
+  const data = await apiRequest<{ post: CmsPost }>('/api/data/admin/posts', {
+    method: 'POST',
+    body: item,
+  });
+  return data.post;
+}
+
+export async function deleteCmsPost(id: string): Promise<void> {
+  await apiRequest(`/api/data/admin/posts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listMediaUploads(): Promise<MediaUploadItem[]> {
+  const data = await apiRequest<{ uploads: MediaUploadItem[] }>('/api/data/admin/uploads');
+  return data.uploads;
+}
+
+export async function createMediaUpload(input: {
+  title: string;
+  mediaType?: MediaKind;
+  categoryId?: string;
+  mimeType?: string;
+  fileName?: string;
+  fileSize?: number;
+  storageUrl?: string;
+  dataBase64?: string;
+}): Promise<MediaUploadItem> {
+  const data = await apiRequest<{ upload: MediaUploadItem }>('/api/data/admin/uploads', {
+    method: 'POST',
+    body: input,
+  });
+  return data.upload;
+}
+
+export async function updateMediaUpload(
+  id: string,
+  updates: { title?: string; mediaType?: MediaKind; categoryId?: string; storageUrl?: string }
+): Promise<MediaUploadItem> {
+  const data = await apiRequest<{ upload: MediaUploadItem }>(`/api/data/admin/uploads/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: updates,
+  });
+  return data.upload;
+}
+
+export async function deleteMediaUpload(id: string): Promise<void> {
+  await apiRequest(`/api/data/admin/uploads/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Unable to read the selected file.'));
+    reader.readAsDataURL(file);
   });
 }

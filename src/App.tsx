@@ -31,12 +31,15 @@ import {
   listAssignments,
   listAttempts,
   listClassMemberships,
+  listCmsPosts,
   listCurriculumNodes,
   listLiveSessionRecords,
   listPrivateQuizzes,
   listPromoMedia,
+  listSiteSections,
   listStudentBadges,
   listTeacherClasses,
+  lookupSharedAssignmentByPin,
   updateUserPreferences,
 } from './lib/firestoreService.ts';
 import { DEFAULT_PROMO_MEDIA, SAMPLE_CURRICULUM_NODES } from './data/sampleData.ts';
@@ -47,10 +50,12 @@ import type {
   AttemptRecord,
   BadgeRecord,
   ClassMembership,
+  CmsPost,
   CurriculumNode,
   LiveSessionSummary,
   PromoMediaItem,
   Quiz,
+  SiteSectionItem,
   TeacherClass,
   UserProfile,
 } from './types/eduquizz.ts';
@@ -66,6 +71,7 @@ import { AssignmentsView } from './pages/AssignmentsView.tsx';
 import { ReportsView } from './pages/ReportsView.tsx';
 import { AdminConsoleView } from './pages/AdminConsoleView.tsx';
 import { ProfileSettingsView } from './pages/ProfileSettingsView.tsx';
+import { SharedAssignmentRunner } from './components/SharedAssignmentRunner.tsx';
 import {
   PWAInstallButton,
   PWAInstallInvitation,
@@ -78,6 +84,12 @@ function getInitialPinFromUrl(): string {
   return (params.get('pin') || '').replace(/\D/g, '').slice(0, 6);
 }
 
+function getInitialAssignPinFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('assignPin') || '').replace(/\D/g, '').slice(0, 6);
+}
+
 function EduQuizzAppShell({
   onShellStateChange,
 }: {
@@ -88,6 +100,7 @@ function EduQuizzAppShell({
 
   const [view, setView] = useState<AppView>(() => (getInitialPinFromUrl() ? 'arena' : 'landing'));
   const [initialPin, setInitialPin] = useState<string>(() => getInitialPinFromUrl());
+  const [sharedAssignPin, setSharedAssignPin] = useState<string>(() => getInitialAssignPinFromUrl());
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -105,6 +118,8 @@ function EduQuizzAppShell({
   const [liveRecords, setLiveRecords] = useState<LiveSessionSummary[]>([]);
   const [aiQuota, setAiQuota] = useState<AiQuotaRecord | null>(null);
   const [promoMedia, setPromoMedia] = useState<PromoMediaItem[]>(DEFAULT_PROMO_MEDIA);
+  const [siteSections, setSiteSections] = useState<SiteSectionItem[]>([]);
+  const [cmsPosts, setCmsPosts] = useState<CmsPost[]>([]);
 
   // Cross-view handoff states
   const [editingQuiz, setEditingQuiz] = useState<Quiz | null>(null);
@@ -131,7 +146,7 @@ function EduQuizzAppShell({
     });
   }, [authReady, view, onShellStateChange]);
 
-  // Load public promotional campaigns and curriculum on startup
+  // Load public promotional campaigns, curriculum, sections, and posts on startup
   useEffect(() => {
     void listPromoMedia(false)
       .then((items) => {
@@ -144,6 +159,12 @@ function EduQuizzAppShell({
       .then((nodes) => {
         if (nodes.length > 0) setCurriculumNodes(nodes);
       })
+      .catch(() => {});
+    void listSiteSections(false)
+      .then((sections) => setSiteSections(sections))
+      .catch(() => {});
+    void listCmsPosts(false)
+      .then((posts) => setCmsPosts(posts))
       .catch(() => {});
   }, []);
 
@@ -162,6 +183,8 @@ function EduQuizzAppShell({
       loadedBadges,
       loadedLive,
       loadedPromo,
+      loadedSections,
+      loadedPosts,
       cfg,
     ] = await Promise.all([
       isTeacherLike ? listTeacherClasses(profile.uid, isAdmin).catch(() => []) : Promise.resolve([]),
@@ -174,6 +197,8 @@ function EduQuizzAppShell({
       listStudentBadges(profile.uid).catch(() => []),
       isTeacherLike ? listLiveSessionRecords(profile).catch(() => []) : Promise.resolve([]),
       listPromoMedia(false).catch(() => []),
+      listSiteSections(false).catch(() => []),
+      listCmsPosts(false).catch(() => []),
       getPlatformConfig().catch(() => ({
         defaultMonthlyAiLimit: 20,
         maxStudentsPerTeacher: 200,
@@ -191,6 +216,8 @@ function EduQuizzAppShell({
     setBadges(loadedBadges);
     setLiveRecords(loadedLive);
     if (loadedPromo.length > 0) setPromoMedia(loadedPromo);
+    setSiteSections(loadedSections);
+    setCmsPosts(loadedPosts);
 
     if (isTeacherLike) {
       const quota = await getOrInitMonthlyAiQuota(profile.uid, cfg.defaultMonthlyAiLimit).catch(() => null);
@@ -271,8 +298,18 @@ function EduQuizzAppShell({
     setView('landing');
   };
 
-  const handleJoinPin = (pin: string) => {
-    setInitialPin(pin.replace(/\D/g, '').slice(0, 6));
+  const handleJoinPin = async (pin: string) => {
+    const clean = pin.replace(/\D/g, '').slice(0, 6);
+    if (clean.length >= 4) {
+      try {
+        await lookupSharedAssignmentByPin(clean);
+        setSharedAssignPin(clean);
+        return;
+      } catch {
+        // Not a shared assigned quiz PIN — route to Live Arena instead
+      }
+    }
+    setInitialPin(clean);
     setHostQuizForArena(null);
     setView('arena');
   };
@@ -310,16 +347,40 @@ function EduQuizzAppShell({
     );
   }
 
+  // Direct Shared Assigned Quiz Runner (via ?assignPin= link or synced 6-digit PIN)
+  if (sharedAssignPin) {
+    return (
+      <SharedAssignmentRunner
+        initialPin={sharedAssignPin}
+        user={userProfile}
+        onSubmitted={userProfile ? () => loadWorkspaceData(userProfile) : undefined}
+        onExit={() => {
+          setSharedAssignPin('');
+          if (typeof window !== 'undefined' && window.location.search.includes('assignPin=')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('assignPin');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
+          setView(userProfile ? 'assignments' : 'landing');
+        }}
+      />
+    );
+  }
+
   // Public Landing Page
   if (view === 'landing') {
     return (
       <LandingPage
         userProfile={userProfile}
         promoMedia={promoMedia}
+        siteSections={siteSections}
+        cmsPosts={cmsPosts}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenAuth={() => setView('auth')}
-        onJoinPin={handleJoinPin}
+        onJoinPin={(pin) => {
+          void handleJoinPin(pin);
+        }}
         onEnterWorkspace={() => setView('dashboard')}
       />
     );

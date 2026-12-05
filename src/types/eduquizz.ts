@@ -181,11 +181,15 @@ export interface Assignment {
   allowReview?: boolean;
   studentQuestions: StudentQuestion[];
   encryptedAnswerKey: string;
+  sharePin?: string;
+  shareEnabled?: boolean;
   status: 'scheduled' | 'active' | 'closed';
   isSamplePreview?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export type SharedAssignmentPublic = Omit<Assignment, 'encryptedAnswerKey'>;
 
 export interface GradedQuestionResult {
   questionId: string;
@@ -310,6 +314,78 @@ export interface AuditLogEntry {
   targetId: string;
   summary: string;
   createdAt?: unknown;
+}
+
+export type SitePageKey = 'landing' | 'dashboard' | 'promo' | 'footer';
+export type SitePartType = 'hero' | 'feature' | 'banner' | 'announcement' | 'spotlight' | 'custom';
+export type MediaKind = 'image' | 'video' | 'document';
+
+export interface SiteSectionItem {
+  id: string;
+  pageKey: SitePageKey;
+  sectionKey: string;
+  partType: SitePartType;
+  title: string;
+  subtitle?: string;
+  body: string;
+  mediaUrl?: string;
+  mediaType: 'none' | 'image' | 'video';
+  ctaLabel?: string;
+  ctaUrl?: string;
+  order: number;
+  visible: boolean;
+  updatedBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ContentCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  color: string;
+  order: number;
+  active: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CmsPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  body: string;
+  categoryId?: string;
+  categoryName?: string;
+  coverImageUrl?: string;
+  videoUrl?: string;
+  authorId: string;
+  authorName: string;
+  status: 'draft' | 'published';
+  featured: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MediaUploadItem {
+  id: string;
+  title: string;
+  mediaType: MediaKind;
+  categoryId?: string;
+  mimeType: string;
+  fileName: string;
+  fileSize: number;
+  storageUrl: string;
+  uploadedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SuperadminCapabilities {
+  fullAccess: boolean;
+  permissions: string[];
 }
 
 export type AppView =
