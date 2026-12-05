@@ -1,6 +1,9 @@
 import { buildAuthHeaders, getSessionToken } from './authSession.ts';
 import type {
   AiQuotaRecord,
+  AnonymousQaPublicState,
+  AnonymousQaSession,
+  AnonymousQuestionType,
   Assignment,
   AttemptRecord,
   AuditLogEntry,
@@ -648,3 +651,98 @@ export function readFileAsBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+// =====================================================================
+// Anonymous Q&A Hosting & Zero-Name Participation API Helpers
+// =====================================================================
+
+export interface HostedAnonymousQaBundle {
+  session: AnonymousQaSession;
+  hostToken: string;
+  joinUrl: string;
+  qrDataUrl: string;
+  state: AnonymousQaPublicState;
+}
+
+export async function createAnonymousQaSession(input: {
+  questionPrompt: string;
+  questionType: AnonymousQuestionType;
+  options?: string[];
+  grade?: string;
+  learningArea?: string;
+  allowMultipleResponses?: boolean;
+  shareResponsesWithParticipants?: boolean;
+}): Promise<HostedAnonymousQaBundle> {
+  return apiRequest<HostedAnonymousQaBundle>('/api/anon/sessions', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export async function listHostedAnonymousQaSessions(): Promise<
+  Array<AnonymousQaSession & { responseCount: number; connectedCount: number }>
+> {
+  const data = await apiRequest<{
+    sessions: Array<AnonymousQaSession & { responseCount: number; connectedCount: number }>;
+  }>('/api/anon/sessions');
+  return data.sessions;
+}
+
+export async function getHostedAnonymousQaSession(id: string): Promise<HostedAnonymousQaBundle> {
+  return apiRequest<HostedAnonymousQaBundle>(`/api/anon/sessions/${encodeURIComponent(id)}`);
+}
+
+export async function updateHostedAnonymousQaSession(
+  id: string,
+  patch: {
+    nextQuestion?: boolean;
+    questionPrompt?: string;
+    questionType?: AnonymousQuestionType;
+    options?: string[];
+    acceptingResponses?: boolean;
+    allowMultipleResponses?: boolean;
+    shareResponsesWithParticipants?: boolean;
+    status?: 'active' | 'ended';
+  }
+): Promise<{ session: AnonymousQaSession; state: AnonymousQaPublicState }> {
+  return apiRequest<{ session: AnonymousQaSession; state: AnonymousQaPublicState }>(
+    `/api/anon/sessions/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: patch,
+    }
+  );
+}
+
+export async function deleteAnonymousQaResponse(sessionId: string, responseId: string): Promise<void> {
+  await apiRequest(
+    `/api/anon/sessions/${encodeURIComponent(sessionId)}/responses/${encodeURIComponent(responseId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function lookupAnonymousQaByCode(code: string): Promise<AnonymousQaPublicState> {
+  const clean = code.replace(/\D/g, '').slice(0, 6);
+  const data = await apiRequest<{ state: AnonymousQaPublicState }>(
+    `/api/anon/join/${encodeURIComponent(clean)}`,
+    { requireAuth: false }
+  );
+  return data.state;
+}
+
+export async function submitAnonymousQaResponse(
+  code: string,
+  content: string,
+  clientNonce: string
+): Promise<{ accepted: boolean; responseId: string; questionIndex: number; responseCount: number }> {
+  const clean = code.replace(/\D/g, '').slice(0, 6);
+  return apiRequest<{ accepted: boolean; responseId: string; questionIndex: number; responseCount: number }>(
+    `/api/anon/join/${encodeURIComponent(clean)}/respond`,
+    {
+      method: 'POST',
+      body: { content, clientNonce },
+      requireAuth: false,
+    }
+  );
+}
+

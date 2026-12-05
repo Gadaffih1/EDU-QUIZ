@@ -279,4 +279,29 @@ export const POSTGRES_SCHEMA_STATEMENTS: string[] = [
   )`,
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS share_pin VARCHAR(12) NULL`,
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS share_enabled SMALLINT NOT NULL DEFAULT 1`,
+  `CREATE TABLE IF NOT EXISTS anonymous_qa_sessions (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    code VARCHAR(12) NOT NULL UNIQUE,
+    host_id VARCHAR(128) NOT NULL,
+    host_name VARCHAR(80) NOT NULL,
+    question_prompt TEXT NOT NULL,
+    question_type TEXT CHECK (question_type IN ('open', 'choice')) NOT NULL DEFAULT 'open',
+    options_json TEXT NOT NULL DEFAULT '[]',
+    question_index INT NOT NULL DEFAULT 1,
+    grade VARCHAR(40) NOT NULL DEFAULT '',
+    learning_area VARCHAR(100) NOT NULL DEFAULT '',
+    accepting_responses SMALLINT NOT NULL DEFAULT 1,
+    allow_multiple_responses SMALLINT NOT NULL DEFAULT 0,
+    share_responses_with_participants SMALLINT NOT NULL DEFAULT 0,
+    status TEXT CHECK (status IN ('active', 'ended')) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS anonymous_qa_responses (
+    id VARCHAR(128) NOT NULL PRIMARY KEY,
+    session_id VARCHAR(128) NOT NULL,
+    question_index INT NOT NULL DEFAULT 1,
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
 ];

@@ -130,13 +130,13 @@ export function LandingPage({
                   maxLength={6}
                   value={quickPin}
                   onChange={(e) => setQuickPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter 6-digit Live or Assigned Quiz PIN"
-                  aria-label="Live or Assigned Quiz PIN"
+                  placeholder="Enter 6-digit Live, Quiz, or Anonymous Q&A code"
+                  aria-label="Live Arena, Assigned Quiz, or Anonymous Q&A Code"
                   className="flex-1 min-h-[44px] px-4 rounded-2xl bg-white dark:bg-[#0D0B14] text-sm font-mono tabular-nums tracking-wider text-[#171226] dark:text-white placeholder:font-sans placeholder:tracking-normal placeholder:text-[#7A7194] focus:outline-none"
                 />
                 <Button type="submit" tint="mint">
                   <Play className="w-4 h-4" />
-                  Join with PIN
+                  Join with Code
                 </Button>
               </form>
               <p className="mt-2.5 text-xs text-[#6B6285] dark:text-[#988EB5]">

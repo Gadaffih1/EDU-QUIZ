@@ -196,6 +196,38 @@ test('Superadmin CMS data is seeded and assignment sharePin syncs on lookup and 
     assert.equal(rotated?.shareEnabled, false);
     assert.equal(await db.dbFindAssignmentBySharePin('482913'), null);
     assert.equal((await db.dbFindAssignmentBySharePin('719204'))?.shareEnabled, false);
+
+    // Anonymous Q&A session & strictly zero-name response persistence
+    const anonSession = await db.dbCreateAnonymousSession({
+      id: 'anon_test_session',
+      code: '592841',
+      hostId: 'teacher_demo',
+      hostName: 'Teacher Demo',
+      questionPrompt: 'Which part of photosynthesis needs more practice?',
+      questionType: 'open',
+      options: [],
+      questionIndex: 1,
+      grade: 'Grade 7',
+      learningArea: 'Integrated Science',
+      acceptingResponses: true,
+      allowMultipleResponses: false,
+      shareResponsesWithParticipants: false,
+      status: 'active',
+    });
+    assert.equal((await db.dbFindAnonymousSessionByCode('592841'))?.id, anonSession.id);
+
+    const savedResp = await db.dbAddAnonymousResponse({
+      id: 'aresp_test_1',
+      sessionId: anonSession.id,
+      questionIndex: 1,
+      content: 'Light-dependent reactions in chloroplasts',
+    });
+    assert.deepEqual(Object.keys(savedResp).sort(), ['content', 'createdAt', 'id', 'questionIndex', 'sessionId']);
+    const listResp = await db.dbListAnonymousResponses(anonSession.id, 1);
+    assert.equal(listResp.length, 1);
+    assert.equal(listResp[0].content, 'Light-dependent reactions in chloroplasts');
+    assert.equal(await db.dbDeleteAnonymousResponse(anonSession.id, 'aresp_test_1'), true);
+    assert.equal((await db.dbListAnonymousResponses(anonSession.id, 1)).length, 0);
   } finally {
     if (previous === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previous;

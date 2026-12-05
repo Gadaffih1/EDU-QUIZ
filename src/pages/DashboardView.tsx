@@ -5,6 +5,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Flame,
+  MessageSquareQuote,
   Play,
   Plus,
   Shield,
@@ -98,6 +99,10 @@ export function DashboardView({
         <div className="flex flex-wrap items-center gap-3">
           {isTeacherOrAdmin ? (
             <>
+              <Button variant="outline" onClick={() => onNavigate('anonymous_qa')}>
+                <MessageSquareQuote className="w-4 h-4" />
+                Anonymous Q&amp;A
+              </Button>
               <Button variant="outline" onClick={() => onNavigate('arena')}>
                 <Play className="w-4 h-4" />
                 Live Arena
@@ -109,6 +114,10 @@ export function DashboardView({
             </>
           ) : (
             <>
+              <Button variant="outline" onClick={() => onNavigate('anonymous_qa')}>
+                <MessageSquareQuote className="w-4 h-4" />
+                Anonymous Q&amp;A
+              </Button>
               <Button variant="outline" onClick={() => onNavigate('assignments')}>
                 <ClipboardCheck className="w-4 h-4" />
                 My Assignments

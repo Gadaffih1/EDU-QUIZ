@@ -37,6 +37,10 @@ import {
   listActiveSessionsForAdmin,
   MAX_LIVE_PARTICIPANTS,
 } from './server/liveArena.ts';
+import {
+  attachAnonymousQaRoutes,
+  attachAnonymousQaWebSocket,
+} from './server/anonymousQa.ts';
 import type { QuizQuestion } from './src/types/eduquizz.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -73,6 +77,9 @@ async function startServer() {
 
   // Mount TalkSasa Auth + Data API Routes
   attachTalkSasaRoutes(app);
+
+  // Mount Anonymous Q&A Hosting & Zero-Name Response Routes
+  attachAnonymousQaRoutes(app);
 
   // Server-side enforcement of 200 active students per teacher
   app.post('/api/classes/validate-cap', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -283,6 +290,7 @@ async function startServer() {
 
   const httpServer = http.createServer(app);
   attachLiveArenaWebSocket(httpServer);
+  attachAnonymousQaWebSocket(httpServer);
 
   // Mount Vite Dev Middleware OR Production Static Assets
   if (!IS_PROD) {

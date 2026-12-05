@@ -3,6 +3,8 @@ import pg, { type QueryResultRow } from 'pg';
 import { POSTGRES_SCHEMA_STATEMENTS } from './postgresSchema.ts';
 import type {
   AiQuotaRecord,
+  AnonymousQaSession,
+  AnonymousResponseItem,
   Assignment,
   AttemptRecord,
   AuditLogEntry,
@@ -677,6 +679,8 @@ const mem = {
   posts: new Map<string, CmsPost>(),
   mediaUploads: new Map<string, StoredMediaUploadRecord>(),
   auditLogs: [] as AuditLogEntry[],
+  anonSessions: new Map<string, AnonymousQaSession>(),
+  anonResponses: new Map<string, AnonymousResponseItem>(),
 };
 
 let pool: pg.Pool | null = null;
@@ -2860,4 +2864,239 @@ export async function dbExportMysqlDump(): Promise<{
   lines.push('SET FOREIGN_KEY_CHECKS = 1;', '');
   return { filename, sql: lines.join('\n'), tableCounts };
 }
+
+// =====================================================================
+// Anonymous Q&A Sessions & Responses (Strictly Zero Participant Identity)
+// =====================================================================
+
+function mapAnonSessionRow(r: QueryResultRow): AnonymousQaSession {
+  return {
+    id: String(r.id),
+    code: String(r.code),
+    hostId: String(r.host_id),
+    hostName: String(r.host_name),
+    questionPrompt: String(r.question_prompt),
+    questionType: r.question_type === 'choice' ? 'choice' : 'open',
+    options: safeJsonParse<string[]>(r.options_json, []),
+    questionIndex: Number(r.question_index) || 1,
+    grade: String(r.grade || ''),
+    learningArea: String(r.learning_area || ''),
+    acceptingResponses: Boolean(r.accepting_responses),
+    allowMultipleResponses: Boolean(r.allow_multiple_responses),
+    shareResponsesWithParticipants: Boolean(r.share_responses_with_participants),
+    status: r.status === 'ended' ? 'ended' : 'active',
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
+  };
+}
+
+function mapAnonResponseRow(r: QueryResultRow): AnonymousResponseItem {
+  return {
+    id: String(r.id),
+    sessionId: String(r.session_id),
+    questionIndex: Number(r.question_index) || 1,
+    content: String(r.content),
+    createdAt: toIso(r.created_at),
+  };
+}
+
+export async function dbCreateAnonymousSession(
+  session: Omit<AnonymousQaSession, 'createdAt' | 'updatedAt'>
+): Promise<AnonymousQaSession> {
+  const now = new Date().toISOString();
+  const full: AnonymousQaSession = {
+    ...session,
+    createdAt: now,
+    updatedAt: now,
+  };
+  if (pool) {
+    await pool.query(
+      `INSERT INTO anonymous_qa_sessions
+        (id, code, host_id, host_name, question_prompt, question_type, options_json, question_index,
+         grade, learning_area, accepting_responses, allow_multiple_responses, share_responses_with_participants, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [
+        full.id,
+        full.code,
+        full.hostId,
+        full.hostName,
+        full.questionPrompt,
+        full.questionType,
+        JSON.stringify(full.options || []),
+        full.questionIndex,
+        full.grade || '',
+        full.learningArea || '',
+        full.acceptingResponses ? 1 : 0,
+        full.allowMultipleResponses ? 1 : 0,
+        full.shareResponsesWithParticipants ? 1 : 0,
+        full.status,
+      ]
+    );
+    return (await dbGetAnonymousSessionById(full.id)) || full;
+  }
+  mem.anonSessions.set(full.id, full);
+  return full;
+}
+
+export async function dbGetAnonymousSessionById(id: string): Promise<AnonymousQaSession | null> {
+  if (pool) {
+    const res = await pool.query(`SELECT * FROM anonymous_qa_sessions WHERE id = $1 LIMIT 1`, [id]);
+    return res.rows[0] ? mapAnonSessionRow(res.rows[0]) : null;
+  }
+  return mem.anonSessions.get(id) || null;
+}
+
+export async function dbFindAnonymousSessionByCode(code: string): Promise<AnonymousQaSession | null> {
+  const clean = code.trim();
+  if (!clean) return null;
+  if (pool) {
+    const res = await pool.query(`SELECT * FROM anonymous_qa_sessions WHERE code = $1 LIMIT 1`, [clean]);
+    return res.rows[0] ? mapAnonSessionRow(res.rows[0]) : null;
+  }
+  return Array.from(mem.anonSessions.values()).find((s) => s.code === clean) || null;
+}
+
+export async function dbListAnonymousSessionsByHost(
+  hostId: string,
+  includeAll = false
+): Promise<AnonymousQaSession[]> {
+  if (pool) {
+    const res = includeAll
+      ? await pool.query(`SELECT * FROM anonymous_qa_sessions ORDER BY created_at DESC LIMIT 60`)
+      : await pool.query(
+          `SELECT * FROM anonymous_qa_sessions WHERE host_id = $1 ORDER BY created_at DESC LIMIT 60`,
+          [hostId]
+        );
+    return res.rows.map(mapAnonSessionRow);
+  }
+  return Array.from(mem.anonSessions.values())
+    .filter((s) => includeAll || s.hostId === hostId)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 60);
+}
+
+export async function dbUpdateAnonymousSession(
+  id: string,
+  patch: Partial<
+    Pick<
+      AnonymousQaSession,
+      | 'questionPrompt'
+      | 'questionType'
+      | 'options'
+      | 'questionIndex'
+      | 'grade'
+      | 'learningArea'
+      | 'acceptingResponses'
+      | 'allowMultipleResponses'
+      | 'shareResponsesWithParticipants'
+      | 'status'
+    >
+  >
+): Promise<AnonymousQaSession | null> {
+  const existing = await dbGetAnonymousSessionById(id);
+  if (!existing) return null;
+
+  const updated: AnonymousQaSession = {
+    ...existing,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (pool) {
+    await pool.query(
+      `UPDATE anonymous_qa_sessions
+       SET question_prompt = $1,
+           question_type = $2,
+           options_json = $3,
+           question_index = $4,
+           grade = $5,
+           learning_area = $6,
+           accepting_responses = $7,
+           allow_multiple_responses = $8,
+           share_responses_with_participants = $9,
+           status = $10,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $11`,
+      [
+        updated.questionPrompt,
+        updated.questionType,
+        JSON.stringify(updated.options || []),
+        updated.questionIndex,
+        updated.grade || '',
+        updated.learningArea || '',
+        updated.acceptingResponses ? 1 : 0,
+        updated.allowMultipleResponses ? 1 : 0,
+        updated.shareResponsesWithParticipants ? 1 : 0,
+        updated.status,
+        id,
+      ]
+    );
+    return (await dbGetAnonymousSessionById(id)) || updated;
+  }
+  mem.anonSessions.set(id, updated);
+  return updated;
+}
+
+export async function dbAddAnonymousResponse(
+  response: Omit<AnonymousResponseItem, 'createdAt'>
+): Promise<AnonymousResponseItem> {
+  const full: AnonymousResponseItem = {
+    id: response.id,
+    sessionId: response.sessionId,
+    questionIndex: response.questionIndex,
+    content: response.content,
+    createdAt: new Date().toISOString(),
+  };
+  if (pool) {
+    await pool.query(
+      `INSERT INTO anonymous_qa_responses (id, session_id, question_index, content)
+       VALUES ($1, $2, $3, $4)`,
+      [full.id, full.sessionId, full.questionIndex, full.content]
+    );
+    return full;
+  }
+  mem.anonResponses.set(full.id, full);
+  return full;
+}
+
+export async function dbListAnonymousResponses(
+  sessionId: string,
+  questionIndex?: number
+): Promise<AnonymousResponseItem[]> {
+  if (pool) {
+    const res =
+      typeof questionIndex === 'number'
+        ? await pool.query(
+            `SELECT * FROM anonymous_qa_responses WHERE session_id = $1 AND question_index = $2 ORDER BY created_at DESC`,
+            [sessionId, questionIndex]
+          )
+        : await pool.query(
+            `SELECT * FROM anonymous_qa_responses WHERE session_id = $1 ORDER BY created_at DESC`,
+            [sessionId]
+          );
+    return res.rows.map(mapAnonResponseRow);
+  }
+  return Array.from(mem.anonResponses.values())
+    .filter(
+      (r) =>
+        r.sessionId === sessionId &&
+        (typeof questionIndex !== 'number' || r.questionIndex === questionIndex)
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function dbDeleteAnonymousResponse(sessionId: string, responseId: string): Promise<boolean> {
+  if (pool) {
+    const res = await pool.query(
+      `DELETE FROM anonymous_qa_responses WHERE id = $1 AND session_id = $2`,
+      [responseId, sessionId]
+    );
+    return (res.rowCount || 0) > 0;
+  }
+  const item = mem.anonResponses.get(responseId);
+  if (!item || item.sessionId !== sessionId) return false;
+  mem.anonResponses.delete(responseId);
+  return true;
+}
+
 

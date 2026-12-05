@@ -388,6 +388,53 @@ export interface SuperadminCapabilities {
   permissions: string[];
 }
 
+export type AnonymousQuestionType = 'open' | 'choice';
+
+export interface AnonymousResponseItem {
+  id: string;
+  sessionId: string;
+  questionIndex: number;
+  content: string;
+  createdAt: string;
+}
+
+export interface AnonymousQaSession {
+  id: string;
+  code: string;
+  hostId: string;
+  hostName: string;
+  questionPrompt: string;
+  questionType: AnonymousQuestionType;
+  options: string[];
+  questionIndex: number;
+  grade?: string;
+  learningArea?: string;
+  acceptingResponses: boolean;
+  allowMultipleResponses: boolean;
+  shareResponsesWithParticipants: boolean;
+  status: 'active' | 'ended';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AnonymousQaPublicState {
+  sessionId: string;
+  code: string;
+  questionPrompt: string;
+  questionType: AnonymousQuestionType;
+  options: string[];
+  questionIndex: number;
+  grade?: string;
+  learningArea?: string;
+  acceptingResponses: boolean;
+  allowMultipleResponses: boolean;
+  shareResponsesWithParticipants: boolean;
+  status: 'active' | 'ended';
+  responseCount: number;
+  connectedCount: number;
+  responses: AnonymousResponseItem[];
+}
+
 export type AppView =
   | 'landing'
   | 'auth'
@@ -396,6 +443,7 @@ export type AppView =
   | 'library'
   | 'creator'
   | 'arena'
+  | 'anonymous_qa'
   | 'assignments'
   | 'reports'
   | 'admin'

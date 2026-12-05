@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareQuote,
   Moon,
   PlusCircle,
   Radio,
@@ -39,6 +40,7 @@ import {
   listSiteSections,
   listStudentBadges,
   listTeacherClasses,
+  lookupAnonymousQaByCode,
   lookupSharedAssignmentByPin,
   updateUserPreferences,
 } from './lib/firestoreService.ts';
@@ -67,6 +69,7 @@ import { ClassesView } from './pages/ClassesView.tsx';
 import { QuizLibraryView } from './pages/QuizLibraryView.tsx';
 import { QuizCreatorView } from './pages/QuizCreatorView.tsx';
 import { LiveArenaView } from './pages/LiveArenaView.tsx';
+import { AnonymousQaView } from './pages/AnonymousQaView.tsx';
 import { AssignmentsView } from './pages/AssignmentsView.tsx';
 import { ReportsView } from './pages/ReportsView.tsx';
 import { AdminConsoleView } from './pages/AdminConsoleView.tsx';
@@ -90,6 +93,12 @@ function getInitialAssignPinFromUrl(): string {
   return (params.get('assignPin') || '').replace(/\D/g, '').slice(0, 6);
 }
 
+function getInitialAnonCodeFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('anonCode') || '').replace(/\D/g, '').slice(0, 6);
+}
+
 function EduQuizzAppShell({
   onShellStateChange,
 }: {
@@ -101,6 +110,7 @@ function EduQuizzAppShell({
   const [view, setView] = useState<AppView>(() => (getInitialPinFromUrl() ? 'arena' : 'landing'));
   const [initialPin, setInitialPin] = useState<string>(() => getInitialPinFromUrl());
   const [sharedAssignPin, setSharedAssignPin] = useState<string>(() => getInitialAssignPinFromUrl());
+  const [anonJoinCode, setAnonJoinCode] = useState<string>(() => getInitialAnonCodeFromUrl());
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -302,6 +312,13 @@ function EduQuizzAppShell({
     const clean = pin.replace(/\D/g, '').slice(0, 6);
     if (clean.length >= 4) {
       try {
+        await lookupAnonymousQaByCode(clean);
+        setAnonJoinCode(clean);
+        return;
+      } catch {
+        // Not an anonymous Q&A code — check shared assigned quiz next
+      }
+      try {
         await lookupSharedAssignmentByPin(clean);
         setSharedAssignPin(clean);
         return;
@@ -344,6 +361,26 @@ function EduQuizzAppShell({
           </div>
         </Card>
       </div>
+    );
+  }
+
+  // Direct Zero-Name Anonymous Q&A Runner (via ?anonCode= link, QR scan, or 6-digit code)
+  if (anonJoinCode) {
+    return (
+      <AnonymousQaView
+        user={userProfile}
+        initialCode={anonJoinCode}
+        standalone
+        onExitStandalone={() => {
+          setAnonJoinCode('');
+          if (typeof window !== 'undefined' && window.location.search.includes('anonCode=')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('anonCode');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
+          setView(userProfile ? 'anonymous_qa' : 'landing');
+        }}
+      />
     );
   }
 
@@ -432,6 +469,7 @@ function EduQuizzAppShell({
         ]
       : []),
     { id: 'arena', label: 'Live Arena', icon: Radio },
+    { id: 'anonymous_qa', label: 'Anonymous Q&A', icon: MessageSquareQuote },
     { id: 'assignments', label: 'Assignments', icon: ClipboardCheck },
     { id: 'reports', label: 'Reports & XP', icon: BarChart3 },
     ...(canAccessAdmin ? [{ id: 'admin' as AppView, label: 'Admin', icon: Shield }] : []),
@@ -697,6 +735,10 @@ function EduQuizzAppShell({
             initialHostQuiz={hostQuizForArena}
             reducedMotion={reducedMotion}
           />
+        )}
+
+        {view === 'anonymous_qa' && (
+          <AnonymousQaView user={activeUser} />
         )}
 
         {view === 'assignments' && (
