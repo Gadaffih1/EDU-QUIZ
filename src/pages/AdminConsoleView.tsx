@@ -132,6 +132,7 @@ export function AdminConsoleView({
   const [mediaUploads, setMediaUploads] = useState<MediaUploadItem[]>([]);
   const [enquiries, setEnquiries] = useState<ContactEnquiry[]>([]);
   const [unreadEnquiriesCount, setUnreadEnquiriesCount] = useState(0);
+  const [enquiriesError, setEnquiriesError] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<SuperadminCapabilities | null>(null);
   const [config, setConfig] = useState<PlatformConfig>({
     defaultMonthlyAiLimit: 20,
@@ -212,10 +213,13 @@ export function AdminConsoleView({
           listCmsPosts(true).catch(() => [] as CmsPost[]),
           listMediaUploads().catch(() => [] as MediaUploadItem[]),
           getSuperadminCapabilities().catch(() => null),
-          listContactEnquiriesForAdmin().catch(() => ({
-            enquiries: [] as ContactEnquiry[],
-            unreadCount: 0,
-          })),
+          listContactEnquiriesForAdmin().then(
+            (data) => ({ data, error: null }),
+            (error: unknown) => ({
+              data: null,
+              error: error instanceof Error ? error.message : 'Unable to load enquiry notifications.',
+            })
+          ),
         ]);
         setUsersList(allUsers);
         setPromoItems(promos);
@@ -226,9 +230,12 @@ export function AdminConsoleView({
         setCmsPosts(postsData);
         setMediaUploads(uploadsData);
         setCapabilities(capsData);
-        setEnquiries(enquiriesData.enquiries);
-        setUnreadEnquiriesCount(enquiriesData.unreadCount);
-        onUnreadEnquiriesChange?.(enquiriesData.unreadCount);
+        setEnquiriesError(enquiriesData.error);
+        if (enquiriesData.data) {
+          setEnquiries(enquiriesData.data.enquiries);
+          setUnreadEnquiriesCount(enquiriesData.data.unreadCount);
+          onUnreadEnquiriesChange?.(enquiriesData.data.unreadCount);
+        }
 
         // Fetch live arena monitor from Express server
         try {
@@ -262,6 +269,25 @@ export function AdminConsoleView({
       setTab(initialTab);
     }
   }, [isFullAdmin, initialTab]);
+
+  useEffect(() => {
+    if (!isFullAdmin || tab !== 'notifications') return;
+    let active = true;
+    const refresh = () => {
+      void listContactEnquiriesForAdmin().then((data) => {
+        if (!active) return;
+        setEnquiries(data.enquiries);
+        setUnreadEnquiriesCount(data.unreadCount);
+        onUnreadEnquiriesChange?.(data.unreadCount);
+        setEnquiriesError(null);
+      }).catch((error: unknown) => {
+        if (active) setEnquiriesError(error instanceof Error ? error.message : 'Unable to load enquiry notifications.');
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isFullAdmin, tab, onUnreadEnquiriesChange]);
 
   if (!isFullAdmin && !isReviewer) {
     return (
@@ -661,6 +687,9 @@ export function AdminConsoleView({
       {notice && (
         <NoticeBanner tone={notice.tone} message={notice.message} onDismiss={() => setNotice(null)} />
       )}
+      {enquiriesError && isFullAdmin && (
+        <NoticeBanner tone="error" message={`Unable to load enquiry notifications: ${enquiriesError}`} />
+      )}
 
       <SegmentedControl value={tab} onChange={setTab} options={availableTabs} />
 
@@ -673,8 +702,8 @@ export function AdminConsoleView({
             <StatMetric label="Active Classes" value={activeClassCount} subtext="Max 200 active learners/teacher" accent="pink" />
             <StatMetric
               label="Unread Enquiries"
-              value={unreadEnquiriesCount}
-              subtext={`${enquiries.length} total Gadsa Systems inquiries`}
+              value={enquiriesError ? '—' : unreadEnquiriesCount}
+              subtext={enquiriesError ? 'Notification count unavailable' : `${enquiries.length} total Gadsa Systems inquiries`}
               accent="amber"
             />
           </div>
@@ -687,10 +716,10 @@ export function AdminConsoleView({
                 </div>
                 <div>
                   <h2 className="text-base font-bold font-display">
-                    Superadmin Enquiry Notifications ({unreadEnquiriesCount} unread)
+                    Superadmin Enquiry Notifications {enquiriesError ? '(unavailable)' : `(${unreadEnquiriesCount} unread)`}
                   </h2>
                   <p className="text-xs opacity-85 mt-0.5">
-                    {unreadEnquiriesCount > 0
+                    {enquiriesError ? 'Unable to load notifications. Use Refresh to retry.' : unreadEnquiriesCount > 0
                       ? `You have ${unreadEnquiriesCount} new communication(s) submitted through the Contact Gadsa Systems modal waiting for review.`
                       : `All ${enquiries.length} enquiry notification(s) from Contact Gadsa Systems have been reviewed.`}
                   </p>
@@ -783,7 +812,7 @@ export function AdminConsoleView({
       )}
 
       {/* 1B. SUPERADMIN NOTIFICATIONS & ENQUIRIES INBOX */}
-      {tab === 'notifications' && isFullAdmin && (
+      {tab === 'notifications' && isFullAdmin && !enquiriesError && (
         <AdminNotificationsPanel
           enquiries={enquiries}
           unreadCount={unreadEnquiriesCount}

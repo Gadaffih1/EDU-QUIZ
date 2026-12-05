@@ -2222,7 +2222,7 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
-  app.get('/api/data/admin/enquiries', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  app.get('/api/data/admin/enquiries', requireAuth, requireAdmin, async (_req: AuthenticatedRequest, res) => {
     try {
       const [enquiries, unreadCount] = await Promise.all([
         dbListContactEnquiries(200),
@@ -2234,7 +2234,7 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
-  app.get('/api/data/admin/enquiries/unread-count', requireAdmin, async (_req: AuthenticatedRequest, res) => {
+  app.get('/api/data/admin/enquiries/unread-count', requireAuth, requireAdmin, async (_req: AuthenticatedRequest, res) => {
     try {
       const unreadCount = await dbCountUnreadContactEnquiries();
       res.json({ unreadCount });
@@ -2243,7 +2243,7 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
-  app.post('/api/data/admin/enquiries/mark-all-read', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/data/admin/enquiries/mark-all-read', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const updatedCount = await dbMarkAllContactEnquiriesRead();
       if (updatedCount > 0) {
@@ -2263,7 +2263,7 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
-  app.patch('/api/data/admin/enquiries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.patch('/api/data/admin/enquiries/:id', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const id = String(req.params.id || '').trim();
       const existing = await dbGetContactEnquiryById(id);
@@ -2307,7 +2307,7 @@ export function attachTalkSasaRoutes(app: Express): void {
     }
   });
 
-  app.delete('/api/data/admin/enquiries/:id', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.delete('/api/data/admin/enquiries/:id', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res) => {
     try {
       const id = String(req.params.id || '').trim();
       const existing = await dbGetContactEnquiryById(id);
