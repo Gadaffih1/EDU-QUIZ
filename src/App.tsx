@@ -194,7 +194,7 @@ function EduQuizzAppShell({
     const refreshCount = () => {
       void getUnreadContactEnquiriesCount()
         .then((count) => setUnreadEnquiriesCount(count))
-        .catch(() => {});
+        .catch((error: unknown) => console.error('[Notifications] Unable to refresh unread count:', error));
     };
     const intervalId = window.setInterval(refreshCount, 30_000);
     return () => window.clearInterval(intervalId);
@@ -260,8 +260,11 @@ function EduQuizzAppShell({
     }
 
     if (isAdmin) {
-      const unread = await getUnreadContactEnquiriesCount().catch(() => 0);
-      setUnreadEnquiriesCount(unread);
+      try {
+        setUnreadEnquiriesCount(await getUnreadContactEnquiriesCount());
+      } catch (error) {
+        console.error('[Notifications] Unable to load unread count:', error);
+      }
     } else {
       setUnreadEnquiriesCount(0);
     }
